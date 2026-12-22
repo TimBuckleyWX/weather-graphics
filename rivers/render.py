@@ -21,7 +21,7 @@ NAVY, SKY, PALE = '#022E67', '#5AA5E6', '#BEDEFA'
 FCST = '#1B78D0'  # forecast line on the white graph
 # chart area inside the left box
 BX, BY, BW, BH = 88, 200, 1204, 670
-X0, X1, Y0, Y1 = 176, 1272, 262, 800
+X0, X1, Y0, Y1 = 176, 1272, 262, 756
 
 
 def get(url):
@@ -141,7 +141,7 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
             g.append(f'<path d="M{x(d):.1f} {Y0}V{Y1}" stroke="#022E67" stroke-opacity=".18" stroke-width="2"/>')
         a, b = x(d), min(x(n), X1)
         if b - a > 80:
-            txt((a + b) / 2, Y1 + 48, f'{d:%a}'.upper(), 38)
+            txt((a + b) / 2, Y1 + 92, f'{d:%a}'.upper(), 38)
         d = n
     # water: observed then forecast
     path = lambda P: 'M' + 'L'.join(f'{x(t):.1f} {y(v):.1f}' for t, v in P)
@@ -168,6 +168,14 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     if y(now_v) - 28 > Y0 + 30:
         rising = s['fut'] and s['fut'][0][1] > now_v + 1
         txt(x(now_t) - (46 if rising else 0), y(now_v) - 28, 'NOW', 32)
+    # observed / forecast bar under the graph, split at the latest reading
+    split = x(now_t) if s['fut'] else X1
+    g.append(f'<rect x="{X0}" y="{Y1}" width="{split-X0:.1f}" height="44" fill="{NAVY}"/>')
+    txt((X0 + split) / 2, Y1 + 33, 'OBSERVED', 32, '#FFFFFF')
+    if s['fut']:
+        g.append(f'<rect x="{split:.1f}" y="{Y1}" width="{X1-split:.1f}" height="44" fill="{FCST}"/>')
+        txt((split + X1) / 2, Y1 + 33, 'FORECAST', 32, '#FFFFFF')
+        g.append(f'<path d="M{split:.1f} {y(now_v)+16:.1f}V{Y1+44}" stroke="#fff" stroke-width="4"/>')
     # right column
     RX, RW = 1308, 524
     cx = RX + RW / 2
