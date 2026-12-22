@@ -14,10 +14,10 @@ ET = ZoneInfo('America/New_York')
 API = 'https://api.water.noaa.gov/nwps/v1/gauges/'
 GAUGES = {'HAWN7': 'haw_river', 'YADN7': 'yadkin_river',
           'DVLV2': 'dan_river_danville', 'WENN7': 'dan_river_wentworth'}
-CATS = ['minor', 'moderate', 'major']
-# NOAA's flood category colors: orange, red, purple
-COLOR = {'minor': '#FF9900', 'moderate': '#FF0000', 'major': '#CC33FF'}
-INK = {'minor': '#022E67', 'moderate': '#FFFFFF', 'major': '#FFFFFF'}
+CATS = ['action', 'minor', 'moderate', 'major']
+# station colors by choice (NOAA's own key is yellow, orange, red, purple)
+COLOR = {'action': '#1B78D0', 'minor': '#FFD43B', 'moderate': '#F58A1F', 'major': '#C81E2B'}
+INK = {'action': '#FFFFFF', 'minor': '#022E67', 'moderate': '#022E67', 'major': '#FFFFFF'}
 NAVY, SKY, PALE = '#022E67', '#5AA5E6', '#BEDEFA'
 FCST = '#1B78D0'  # forecast line on the white graph
 # chart area inside the left box
@@ -88,14 +88,15 @@ def summarize(obs, fcst, issued, stages, now):
         s['fc_cat'] = category(hi[1], stages)
         s['pick'] = pick if s['label'] == 'FORECAST CREST' else None
     order = lambda c: CATS.index(c) if c else -1
+    phrase = lambda c: 'NEAR FLOOD STAGE' if c == 'action' else f'{c.upper()} FLOODING'
     if s['now_cat']:
         c = s['now_cat']
         if order(s['fc_cat']) > order(c):
-            c = s['fc_cat']; s['status'] = (f'{c.upper()} FLOODING', 'IN THE FORECAST')
+            c = s['fc_cat']; s['status'] = (phrase(c), 'IN THE FORECAST')
         else:
-            s['status'] = (f'{c.upper()} FLOODING', 'HAPPENING NOW')
+            s['status'] = (phrase(c), 'RIGHT NOW' if c == 'action' else 'HAPPENING NOW')
     elif s['fc_cat']:
-        c = s['fc_cat']; s['status'] = (f'{c.upper()} FLOODING', 'IN THE FORECAST')
+        c = s['fc_cat']; s['status'] = (phrase(c), 'IN THE FORECAST')
     else:
         c = None
         s['status'] = ('NO FLOODING', 'IN THE FORECAST') if fut else ('BELOW FLOOD', 'STAGE NOW')
@@ -128,7 +129,7 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
     peak = max([now_v] + [v for _, v in s['fut']])
     # quiet days show one flood line; every stage appears once the river is within 2 ft of flooding
     quiet = 'minor' in stages and peak < stages['minor'] - 2
-    have = ['minor'] if quiet else [c for c in CATS if c in stages]
+    have = [c for c in CATS if c in stages and (not quiet or c in ('action', 'minor'))]
     top = max([stages[c] for c in have] + [0]) + 4
     top = max(top, max(vals) + 3)
     low = min(0, min(vals) - 1)
@@ -165,6 +166,11 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
         W = [obs[-1]] + s['fut']
         g.append(f'<path d="{path(W)}L{x(W[-1][0]):.1f} {Y1}L{x(now_t):.1f} {Y1}Z" fill="{SKY}" opacity=".22"/>')
     for c in have:
+        if c == 'action':  # label hangs under its line, clear of the flood stage label
+            g.append(f'<path d="M{X0} {y(stages[c]):.1f}H{X1}" stroke="{COLOR[c]}" stroke-width="4"/>')
+            g.append(f'<rect x="{X0}" y="{y(stages[c]):.1f}" width="228" height="38" fill="{COLOR[c]}"/>')
+            txt(X0 + 114, y(stages[c]) + 30, f'ACTION {stages[c]:g} FT', 32, INK[c])
+            continue
         g.append(f'<path d="M{X0} {y(stages[c]):.1f}H{X1}" stroke="{COLOR[c]}" stroke-width="{8 if quiet else 4}"/>')
         w = 370 if quiet else 218 if c == 'minor' else 286 if c == 'moderate' else 222
         g.append(f'<rect x="{X0}" y="{y(stages[c])-38:.1f}" width="{w}" height="38" fill="{COLOR[c]}"/>')
