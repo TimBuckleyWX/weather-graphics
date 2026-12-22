@@ -18,6 +18,7 @@ CATS = ['minor', 'moderate', 'major']
 COLOR = {'minor': '#FFD43B', 'moderate': '#F58A1F', 'major': '#C81E2B'}
 INK = {'minor': '#022E67', 'moderate': '#022E67', 'major': '#FFFFFF'}
 NAVY, SKY, PALE = '#022E67', '#5AA5E6', '#BEDEFA'
+FCST = '#1B78D0'  # forecast line on the white graph
 # chart area inside the left box
 BX, BY, BW, BH = 88, 200, 1204, 670
 X0, X1, Y0, Y1 = 176, 1272, 262, 800
@@ -115,17 +116,18 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     x = lambda t: X0 + (t - day0) / (end - day0) * (X1 - X0)
     y = lambda v: Y1 - (v - low) / (top - low) * (Y1 - Y0)
     g = []
-    txt = lambda X, Y, t, size, fill='#FFFFFF', w=800, a='middle': g.append(
+    txt = lambda X, Y, t, size, fill=NAVY, w=800, a='middle': g.append(
         f'<text x="{X:.1f}" y="{Y:.1f}" font-size="{size}" font-weight="{w}" fill="{fill}" text-anchor="{a}">{t}</text>')
-    g.append(f'<rect x="{BX+2}" y="{BY+2}" width="{BW-4}" height="{BH-4}" fill="{NAVY}" stroke="{SKY}" stroke-width="4"/>')
-    txt(X0, Y0 - 18, 'RIVER LEVEL IN FEET', 28, PALE, 600, 'start')
+    g.append(f'<rect x="{BX+2}" y="{BY+2}" width="{BW-4}" height="{BH-4}" fill="#FFFFFF" stroke="{SKY}" stroke-width="4"/>')
+    txt(X0, Y0 - 18, 'RIVER LEVEL IN FEET', 28, NAVY, 600, 'start')
+    txt(X1, Y0 - 18, 'SOURCE: NOAA', 28, NAVY, 600, 'end')
     # flood zones
     have = [c for c in CATS if c in stages]
     for i, c in enumerate(have):
         hi = stages[have[i + 1]] if i + 1 < len(have) else top
-        g.append(f'<rect x="{X0}" y="{y(hi):.1f}" width="{X1-X0}" height="{y(stages[c])-y(hi):.1f}" fill="{COLOR[c]}" opacity=".17"/>')
+        g.append(f'<rect x="{X0}" y="{y(hi):.1f}" width="{X1-X0}" height="{y(stages[c])-y(hi):.1f}" fill="{COLOR[c]}" opacity=".22"/>')
     for v in range(0, int(top) + 1, 5):
-        g.append(f'<path d="M{X0} {y(v):.1f}H{X1}" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>')
+        g.append(f'<path d="M{X0} {y(v):.1f}H{X1}" stroke="#022E67" stroke-opacity=".18" stroke-width="2"/>')
         if v % 10 == 0:
             txt(X0 - 20, y(v) + 12, v, 34, a='end')
     # days
@@ -133,7 +135,7 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     while d < end:
         n = (d + timedelta(days=1, hours=3)).replace(hour=0)
         if d > day0:
-            g.append(f'<path d="M{x(d):.1f} {Y0}V{Y1}" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>')
+            g.append(f'<path d="M{x(d):.1f} {Y0}V{Y1}" stroke="#022E67" stroke-opacity=".18" stroke-width="2"/>')
         a, b = x(d), min(x(n), X1)
         if b - a > 80:
             txt((a + b) / 2, Y1 + 48, f'{d:%a}'.upper(), 38)
@@ -146,17 +148,17 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
         w = 218 if c == 'minor' else 286 if c == 'moderate' else 222
         g.append(f'<rect x="{X0}" y="{y(stages[c])-38:.1f}" width="{w}" height="38" fill="{COLOR[c]}"/>')
         txt(X0 + w / 2, y(stages[c]) - 8, f"{c.upper()} {stages[c]:g} FT", 32, INK[c])
-    g.append(f'<path d="{path(past)}" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>')
+    g.append(f'<path d="{path(past)}" fill="none" stroke="{NAVY}" stroke-width="8" stroke-linejoin="round"/>')
     if s['fut']:
         F = [obs[-1]] + s['fut']
-        g.append(f'<path d="{path(F)}" fill="none" stroke="#7CC8FF" stroke-width="8" stroke-dasharray="18 10" stroke-linejoin="round"/>')
+        g.append(f'<path d="{path(F)}" fill="none" stroke="{FCST}" stroke-width="8" stroke-dasharray="18 10" stroke-linejoin="round"/>')
         if s.get('pick'):
             t, v = s['pick']
             tx = min(max(x(t), X0 + 90), X1 - 90)
-            g.append(f'<circle cx="{x(t):.1f}" cy="{y(v):.1f}" r="13" fill="#7CC8FF" stroke="#fff" stroke-width="4"/>')
-            g.append(f'<rect x="{tx-62:.1f}" y="{y(v)-72:.1f}" width="124" height="48" fill="#FFFFFF"/>')
-            txt(tx, y(v) - 35, f"{s['value']}'", 38, NAVY)
-    g.append(f'<circle cx="{x(now_t):.1f}" cy="{y(now_v):.1f}" r="14" fill="#fff" stroke="{NAVY}" stroke-width="4"/>')
+            g.append(f'<circle cx="{x(t):.1f}" cy="{y(v):.1f}" r="13" fill="{FCST}" stroke="#fff" stroke-width="4"/>')
+            g.append(f'<rect x="{tx-62:.1f}" y="{y(v)-72:.1f}" width="124" height="48" fill="{NAVY}"/>')
+            txt(tx, y(v) - 35, f"{s['value']}'", 38, '#FFFFFF')
+    g.append(f'<circle cx="{x(now_t):.1f}" cy="{y(now_v):.1f}" r="14" fill="{NAVY}" stroke="#fff" stroke-width="4"/>')
     if y(now_v) - 28 > Y0 + 30:
         txt(x(now_t), y(now_v) - 28, 'NOW', 32)
     # right column
@@ -167,20 +169,19 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     def value(Y, v, fill):
         unit = '' if v == '--' else '<tspan font-size="50" dx="12">FT</tspan>'
         txt(cx, Y, v + unit, 104, fill)
-    box(200, 196, '#FFFFFF')
-    txt(cx, 246, 'RIVER LEVEL NOW', 36, NAVY)
-    value(338, s['now'], NAVY)
+    box(200, 214, '#FFFFFF', SKY)
+    txt(cx, 254, 'RIVER LEVEL NOW', 36, NAVY)
+    value(350, s['now'], NAVY)
     stale = now - now_t > timedelta(hours=3)
-    txt(cx, 380, ('LAST REPORT ' if stale else 'AS OF ') + clock(now_t), 30, '#C81E2B' if stale else NAVY, 800 if stale else 600)
-    box(408, 226, NAVY, SKY)
-    txt(cx, 458, s['label'], 36, '#7CC8FF')
-    value(552, s['value'], '#FFFFFF')
-    txt(cx, 608, s['when'], 40)
+    txt(cx, 394, ('LAST REPORT ' if stale else 'AS OF ') + clock(now_t), 30, '#C81E2B' if stale else NAVY, 800 if stale else 600)
+    box(426, 240, NAVY, SKY)
+    txt(cx, 482, s['label'], 36, '#7CC8FF')
+    value(580, s['value'], '#FFFFFF')
+    txt(cx, 638, s['when'], 40, '#FFFFFF')
     c = s['cat']
-    box(646, 176, COLOR[c] if c else PALE)
-    txt(cx, 726, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
-    txt(cx, 784, s['status'][1], 40, INK[c] if c else NAVY)
-    txt(RX + RW, 862, 'SOURCE: NOAA', 28, w=600, a='end')
+    box(678, 192, COLOR[c] if c else PALE, SKY)
+    txt(cx, 766, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
+    txt(cx, 826, s['status'][1], 40, INK[c] if c else NAVY)
     f6, f8 = fonts
     return f'''<style>@font-face{{font-family:P;font-weight:600;src:url(data:font/woff2;base64,{f6})}}
 @font-face{{font-family:P;font-weight:800;src:url(data:font/woff2;base64,{f8})}}body{{margin:0}}svg{{display:block;font-family:P}}</style>
