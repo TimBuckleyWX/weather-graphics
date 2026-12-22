@@ -1,0 +1,38 @@
+name: River levels
+on:
+  schedule:
+    - cron: '12,42 * * * *'   # every 30 minutes
+  workflow_dispatch:          # "Run workflow" button for an update on demand
+permissions:
+  contents: write
+concurrency:
+  group: rivers
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WI_FONTS: ${{ secrets.WI_FONTS }}
+    steps:
+      - name: Check for the font secret
+        id: ready
+        run: |
+          if [ -n "$WI_FONTS" ]; then echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Add the WI_FONTS secret in Settings to start the river graphics"; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok
+      - name: Draw and publish
+        if: steps.ready.outputs.ok
+        run: |
+          pip install -q playwright
+          mkdir -p "$RUNNER_TEMP/live"
+          # start from the current images, so a gauge that fails keeps its last one
+          if git fetch -q --depth 1 origin rivers; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/live"; fi
+          rc=0; python rivers/render.py "$RUNNER_TEMP/live" || rc=$?
+          # one commit, replaced each time, so the repo does not grow
+          cd "$RUNNER_TEMP/live"
+          git init -q -b rivers
+          git add ./*.jpg
+          git -c user.name='river-graphics' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "River levels $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" rivers
+          exit $rc
