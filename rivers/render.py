@@ -110,7 +110,11 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     end = (last + timedelta(hours=1)) if s['fut'] else now_t + timedelta(hours=6)
     past = [p for p in obs if p[0] >= day0]
     vals = [v for _, v in past + s['fut']]
-    top = max([stages[c] for c in stages if c in CATS] + [0]) + 4
+    peak = max([now_v] + [v for _, v in s['fut']])
+    # quiet days show one flood line; every stage appears once the river is within 2 ft of flooding
+    quiet = 'minor' in stages and peak < stages['minor'] - 2
+    have = ['minor'] if quiet else [c for c in CATS if c in stages]
+    top = max([stages[c] for c in have] + [0]) + 4
     top = max(top, max(vals) + 3)
     low = min(0, min(vals) - 1)
     x = lambda t: X0 + (t - day0) / (end - day0) * (X1 - X0)
@@ -122,7 +126,6 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     txt(X0, Y0 - 18, 'RIVER LEVEL IN FEET', 28, NAVY, 600, 'start')
     txt(X1, Y0 - 18, 'SOURCE: NOAA', 28, NAVY, 600, 'end')
     # flood zones
-    have = [c for c in CATS if c in stages]
     for i, c in enumerate(have):
         hi = stages[have[i + 1]] if i + 1 < len(have) else top
         g.append(f'<rect x="{X0}" y="{y(hi):.1f}" width="{X1-X0}" height="{y(stages[c])-y(hi):.1f}" fill="{COLOR[c]}" opacity=".22"/>')
@@ -143,11 +146,14 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     # water: observed then forecast
     path = lambda P: 'M' + 'L'.join(f'{x(t):.1f} {y(v):.1f}' for t, v in P)
     g.append(f'<path d="{path(past)}L{x(now_t):.1f} {Y1}L{x(past[0][0]):.1f} {Y1}Z" fill="{SKY}" opacity=".45"/>')
+    if s['fut']:
+        W = [obs[-1]] + s['fut']
+        g.append(f'<path d="{path(W)}L{x(W[-1][0]):.1f} {Y1}L{x(now_t):.1f} {Y1}Z" fill="{SKY}" opacity=".22"/>')
     for c in have:
-        g.append(f'<path d="M{X0} {y(stages[c]):.1f}H{X1}" stroke="{COLOR[c]}" stroke-width="4"/>')
-        w = 218 if c == 'minor' else 286 if c == 'moderate' else 222
+        g.append(f'<path d="M{X0} {y(stages[c]):.1f}H{X1}" stroke="{COLOR[c]}" stroke-width="{8 if quiet else 4}"/>')
+        w = 370 if quiet else 218 if c == 'minor' else 286 if c == 'moderate' else 222
         g.append(f'<rect x="{X0}" y="{y(stages[c])-38:.1f}" width="{w}" height="38" fill="{COLOR[c]}"/>')
-        txt(X0 + w / 2, y(stages[c]) - 8, f"{c.upper()} {stages[c]:g} FT", 32, INK[c])
+        txt(X0 + w / 2, y(stages[c]) - 8, f"{'FLOOD STAGE' if quiet else c.upper()} {stages[c]:g} FT", 32, INK[c])
     g.append(f'<path d="{path(past)}" fill="none" stroke="{NAVY}" stroke-width="8" stroke-linejoin="round"/>')
     if s['fut']:
         F = [obs[-1]] + s['fut']
@@ -160,7 +166,8 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
             txt(tx, y(v) - 35, f"{s['value']}'", 38, '#FFFFFF')
     g.append(f'<circle cx="{x(now_t):.1f}" cy="{y(now_v):.1f}" r="14" fill="{NAVY}" stroke="#fff" stroke-width="4"/>')
     if y(now_v) - 28 > Y0 + 30:
-        txt(x(now_t), y(now_v) - 28, 'NOW', 32)
+        rising = s['fut'] and s['fut'][0][1] > now_v + 1
+        txt(x(now_t) - (46 if rising else 0), y(now_v) - 28, 'NOW', 32)
     # right column
     RX, RW = 1308, 524
     cx = RX + RW / 2
@@ -169,19 +176,25 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     def value(Y, v, fill):
         unit = '' if v == '--' else '<tspan font-size="50" dx="12">FT</tspan>'
         txt(cx, Y, v + unit, 104, fill)
-    box(200, 214, '#FFFFFF', SKY)
-    txt(cx, 254, 'RIVER LEVEL NOW', 36, NAVY)
-    value(350, s['now'], NAVY)
-    stale = now - now_t > timedelta(hours=3)
-    txt(cx, 394, ('LAST REPORT ' if stale else 'AS OF ') + clock(now_t), 30, '#C81E2B' if stale else NAVY, 800 if stale else 600)
-    box(426, 240, NAVY, SKY)
-    txt(cx, 482, s['label'], 36, '#7CC8FF')
-    value(580, s['value'], '#FFFFFF')
-    txt(cx, 638, s['when'], 40, '#FFFFFF')
     c = s['cat']
-    box(678, 192, COLOR[c] if c else PALE, SKY)
-    txt(cx, 766, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
-    txt(cx, 826, s['status'][1], 40, INK[c] if c else NAVY)
+    box(200, 176, COLOR[c] if c else PALE, SKY)
+    txt(cx, 284, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
+    txt(cx, 342, s['status'][1], 40, INK[c] if c else NAVY)
+    box(390, 284, NAVY, SKY)
+    txt(cx, 440, s['label'], 36, '#7CC8FF')
+    value(536, s['value'], '#FFFFFF')
+    txt(cx, 588, s['when'], 40, '#FFFFFF')
+    if s['value'] != '--' and 'minor' in stages:
+        gap = round(float(s['value']) - stages['minor'], 1)
+        words = 'AT FLOOD STAGE' if gap == 0 else f"{abs(gap):.1f} FT {'ABOVE' if gap > 0 else 'BELOW'} FLOOD STAGE"
+        pc = category(float(s['value']), stages)
+        g.append(f'<rect x="{RX+4}" y="610" width="{RW-8}" height="60" fill="{COLOR[pc] if pc else PALE}"/>')
+        txt(cx, 652, words, 34, INK[pc] if pc else NAVY)
+    box(688, 182, '#FFFFFF', SKY)
+    stale = now - now_t > timedelta(hours=3)
+    txt(cx, 732, 'RIVER LEVEL NOW', 34, NAVY)
+    g.append(f'<text x="{cx}" y="806" font-size="80" font-weight="800" fill="{NAVY}" text-anchor="middle">{s["now"]}<tspan font-size="42" dx="10">FT</tspan></text>')
+    txt(cx, 848, ('LAST REPORT ' if stale else 'AS OF ') + clock(now_t), 30, '#C81E2B' if stale else NAVY, 800 if stale else 600)
     f6, f8 = fonts
     return f'''<style>@font-face{{font-family:P;font-weight:600;src:url(data:font/woff2;base64,{f6})}}
 @font-face{{font-family:P;font-weight:800;src:url(data:font/woff2;base64,{f8})}}body{{margin:0}}svg{{display:block;font-family:P}}</style>
