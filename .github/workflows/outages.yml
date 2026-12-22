@@ -1,0 +1,35 @@
+name: Power outages
+on:
+  schedule:
+    - cron: '27,57 * * * *'   # every 30 minutes
+  workflow_dispatch:          # "Run workflow" button for an update on demand
+  push:                       # hand-entered numbers (outages/manual.json) publish right away
+    branches: [main]
+    paths: ['outages/**', '.github/workflows/outages.yml']
+permissions:
+  contents: write
+concurrency:
+  group: outages
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WI_FONTS: ${{ secrets.WI_FONTS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Draw and publish
+        run: |
+          pip install -q playwright pillow numpy
+          mkdir -p "$RUNNER_TEMP/live"
+          # the current files carry the alert status forward; if anything fails, they stay up untouched
+          if git fetch -q --depth 1 origin outages; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/live"; fi
+          python outages/render.py "$RUNNER_TEMP/live"
+          # one commit, replaced each time, so the repo does not grow
+          cd "$RUNNER_TEMP/live"
+          git init -q -b outages
+          git add ./*.jpg status.json
+          git -c user.name='outage-graphics' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Power outages $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" outages
