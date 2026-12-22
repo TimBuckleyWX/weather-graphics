@@ -15,8 +15,9 @@ API = 'https://api.water.noaa.gov/nwps/v1/gauges/'
 GAUGES = {'HAWN7': 'haw_river', 'YADN7': 'yadkin_river',
           'DVLV2': 'dan_river_danville', 'WENN7': 'dan_river_wentworth'}
 CATS = ['minor', 'moderate', 'major']
-COLOR = {'minor': '#FFD43B', 'moderate': '#F58A1F', 'major': '#C81E2B'}
-INK = {'minor': '#022E67', 'moderate': '#022E67', 'major': '#FFFFFF'}
+# NOAA's flood category colors: orange, red, purple
+COLOR = {'minor': '#FF9900', 'moderate': '#FF0000', 'major': '#CC33FF'}
+INK = {'minor': '#022E67', 'moderate': '#FFFFFF', 'major': '#FFFFFF'}
 NAVY, SKY, PALE = '#022E67', '#5AA5E6', '#BEDEFA'
 FCST = '#1B78D0'  # forecast line on the white graph
 # chart area inside the left box
@@ -102,8 +103,22 @@ def summarize(obs, fcst, issued, stages, now):
     return s
 
 
-def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
+def record_of(meta):
+    """Highest crest NOAA has on file, as (stage, year)."""
+    c = [(h['stage'], h['occurredTime'][:4]) for h in ((meta['flood'].get('crests') or {}).get('historic') or [])
+         if (h.get('stage') or -9999) > 0 and not h.get('olddatum')]
+    return max(c) if c else None
+
+
+def is_alert(s, record, peak):
+    """Weather Impact Alert look: major flooding now or forecast, or a level above the record."""
+    return s['cat'] == 'major' or bool(record and peak > record[0])
+
+
+def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None):
     s = summarize(obs, fcst, issued, stages, now)
+    alert = is_alert(s, record, max([obs[-1][1]] + [v for _, v in s['fut']]))
+    plate, edge = plates[alert], '#FFFFFF' if alert else SKY
     now_t, now_v = obs[-1]
     day0 = (now_t.astimezone(ET) - timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
     last = (s['fut'][-1][0] if s['fut'] else now_t).astimezone(ET)
@@ -122,7 +137,7 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
     g = []
     txt = lambda X, Y, t, size, fill=NAVY, w=800, a='middle': g.append(
         f'<text x="{X:.1f}" y="{Y:.1f}" font-size="{size}" font-weight="{w}" fill="{fill}" text-anchor="{a}">{t}</text>')
-    g.append(f'<rect x="{BX+2}" y="{BY+2}" width="{BW-4}" height="{BH-4}" fill="#FFFFFF" stroke="{SKY}" stroke-width="4"/>')
+    g.append(f'<rect x="{BX+2}" y="{BY+2}" width="{BW-4}" height="{BH-4}" fill="#FFFFFF" stroke="{edge}" stroke-width="4"/>')
     txt(X0, Y0 - 18, 'RIVER LEVEL IN FEET', 28, NAVY, 600, 'start')
     txt(X1, Y0 - 18, 'SOURCE: NOAA', 28, NAVY, 600, 'end')
     # flood zones
@@ -185,20 +200,22 @@ def build_html(name, obs, fcst, issued, stages, now, plate, fonts):
         unit = '' if v == '--' else '<tspan font-size="50" dx="12">FT</tspan>'
         txt(cx, Y, v + unit, 104, fill)
     c = s['cat']
-    box(200, 176, COLOR[c] if c else PALE, SKY)
+    box(200, 176, COLOR[c] if c else PALE, edge)
     txt(cx, 284, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
     txt(cx, 342, s['status'][1], 40, INK[c] if c else NAVY)
-    box(390, 284, NAVY, SKY)
+    box(390, 284, NAVY, edge)
     txt(cx, 440, s['label'], 36, '#7CC8FF')
     value(536, s['value'], '#FFFFFF')
     txt(cx, 588, s['when'], 40, '#FFFFFF')
     if s['value'] != '--' and 'minor' in stages:
         gap = round(float(s['value']) - stages['minor'], 1)
         words = 'AT FLOOD STAGE' if gap == 0 else f"{abs(gap):.1f} FT {'ABOVE' if gap > 0 else 'BELOW'} FLOOD STAGE"
+        if record and s['label'] in ('FORECAST CREST', 'RISING TO') and float(s['value']) > record[0]:
+            words = f'WOULD BREAK {record[1]} RECORD'
         pc = category(float(s['value']), stages)
         g.append(f'<rect x="{RX+4}" y="610" width="{RW-8}" height="60" fill="{COLOR[pc] if pc else PALE}"/>')
         txt(cx, 652, words, 34, INK[pc] if pc else NAVY)
-    box(688, 182, '#FFFFFF', SKY)
+    box(688, 182, '#FFFFFF', edge)
     stale = now - now_t > timedelta(hours=3)
     txt(cx, 732, 'RIVER LEVEL NOW', 34, NAVY)
     g.append(f'<text x="{cx}" y="806" font-size="80" font-weight="800" fill="{NAVY}" text-anchor="middle">{s["now"]}<tspan font-size="42" dx="10">FT</tspan></text>')
@@ -234,8 +251,8 @@ def main():
                 obs, fc = points(flow['observed']), flow.get('forecast') or {}
                 iss = fc.get('issuedTime') or ''
                 issued = datetime.fromisoformat(iss.replace('Z', '+00:00')) if iss[:2] == '20' else None
-                plate = base64.b64encode((HERE / f'plate_{name}.png').read_bytes()).decode()
-                shoot(page, build_html(name, obs, points(fc), issued, stages, datetime.now(timezone.utc), plate, fonts), out / f'{name}.jpg')
+                plates = {a: base64.b64encode((HERE / f'plate_{name}{x}.png').read_bytes()).decode() for a, x in ((False, ''), (True, '_alert'))}
+                shoot(page, build_html(name, obs, points(fc), issued, stages, datetime.now(timezone.utc), plates, fonts, record_of(meta)), out / f'{name}.jpg')
                 print(name, 'level', obs[-1][1], 'at', obs[-1][0])
             except Exception as e:
                 bad.append(name); print('FAILED', name, repr(e))
