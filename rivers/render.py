@@ -13,7 +13,10 @@ HERE = Path(__file__).parent
 ET = ZoneInfo('America/New_York')
 API = 'https://api.water.noaa.gov/nwps/v1/gauges/'
 GAUGES = {'HAWN7': 'haw_river', 'YADN7': 'yadkin_river',
-          'DVLV2': 'dan_river_danville', 'WENN7': 'dan_river_wentworth'}
+          'DVLV2': 'dan_river_danville', 'WENN7': 'dan_river_wentworth',
+          'NBUN7': 'north_buffalo_creek'}
+# gauges NOAA measures but doesn't forecast: these show the trend instead of a crest
+TREND_ONLY = {'north_buffalo_creek'}
 CATS = ['action', 'minor', 'moderate', 'major']
 # station colors by choice (NOAA's own key is yellow, orange, red, purple)
 COLOR = {'action': '#1B78D0', 'minor': '#FFD43B', 'moderate': '#F58A1F', 'major': '#C81E2B'}
@@ -116,10 +119,21 @@ def is_alert(s, record, peak):
     return s['cat'] == 'major' or bool(record and peak > record[0])
 
 
+def trend(obs):
+    """Change over the past hour, or None if there is no reading from about an hour ago."""
+    t, v = obs[-1]
+    then = [p for p in obs if timedelta(minutes=50) <= t - p[0] <= timedelta(minutes=75)]
+    return round(v - min(then, key=lambda p: abs((t - p[0]) - timedelta(hours=1)))[1], 1) if then else None
+
+
 def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None):
     s = summarize(obs, fcst, issued, stages, now)
     alert = is_alert(s, record, max([obs[-1][1]] + [v for _, v in s['fut']]))
     plate, edge = plates[alert], '#FFFFFF' if alert else SKY
+    creek = 'CREEK' if name.endswith('creek') else 'RIVER'
+    watch = name in TREND_ONLY and not s['fut']
+    if watch and not s['cat']:
+        s['status'] = ('NO FLOODING', 'RIGHT NOW')
     now_t, now_v = obs[-1]
     day0 = (now_t.astimezone(ET) - timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
     last = (s['fut'][-1][0] if s['fut'] else now_t).astimezone(ET)
@@ -127,6 +141,8 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
     past = [p for p in obs if p[0] >= day0]
     vals = [v for _, v in past + s['fut']]
     peak = max([now_v] + [v for _, v in s['fut']])
+    if watch:  # a creek can crest and fall within hours, so keep the stages up while that shows on the graph
+        peak = max(vals)
     # quiet days show one flood line; every stage appears once the river is within 2 ft of flooding
     quiet = 'minor' in stages and peak < stages['minor'] - 2
     have = [c for c in CATS if c in stages and (not quiet or c in ('action', 'minor'))]
@@ -139,7 +155,7 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
     txt = lambda X, Y, t, size, fill=NAVY, w=800, a='middle': g.append(
         f'<text x="{X:.1f}" y="{Y:.1f}" font-size="{size}" font-weight="{w}" fill="{fill}" text-anchor="{a}">{t}</text>')
     g.append(f'<rect x="{BX+2}" y="{BY+2}" width="{BW-4}" height="{BH-4}" fill="#FFFFFF" stroke="{edge}" stroke-width="4"/>')
-    txt(X0, Y0 - 18, 'RIVER LEVEL IN FEET', 28, NAVY, 600, 'start')
+    txt(X0, Y0 - 18, f'{creek} LEVEL IN FEET', 28, NAVY, 600, 'start')
     txt(X1, Y0 - 18, 'SOURCE: NOAA', 28, NAVY, 600, 'end')
     # flood zones
     for i, c in enumerate(have):
@@ -187,8 +203,9 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
             txt(tx, y(v) - 35, f"{s['value']}'", 38, '#FFFFFF')
     g.append(f'<circle cx="{x(now_t):.1f}" cy="{y(now_v):.1f}" r="14" fill="{NAVY}" stroke="#fff" stroke-width="4"/>')
     if y(now_v) - 28 > Y0 + 30:
+        falling = watch and (trend(obs) or 0) <= -.2
         rising = s['fut'] and s['fut'][0][1] > now_v + 1
-        txt(x(now_t) - (46 if rising else 0), y(now_v) - 28, 'NOW', 32)
+        txt(x(now_t) + (56 if falling else -46 if rising else 0), y(now_v) + (11 if falling else -28), 'NOW', 32)
     # observed / forecast bar under the graph, split at the latest reading
     split = x(now_t) if s['fut'] else X1
     g.append(f'<rect x="{X0}" y="{Y1}" width="{split-X0:.1f}" height="44" fill="{NAVY}"/>')
@@ -209,21 +226,36 @@ def build_html(name, obs, fcst, issued, stages, now, plates, fonts, record=None)
     box(200, 176, COLOR[c] if c else PALE, edge)
     txt(cx, 284, s['status'][0], 44 if len(s['status'][0]) > 15 else 54, INK[c] if c else NAVY)
     txt(cx, 342, s['status'][1], 40, INK[c] if c else NAVY)
-    box(390, 284, NAVY, edge)
-    txt(cx, 440, s['label'], 36, '#7CC8FF')
-    value(536, s['value'], '#FFFFFF')
-    txt(cx, 588, s['when'], 40, '#FFFFFF')
-    if s['value'] != '--' and 'minor' in stages:
-        gap = round(float(s['value']) - stages['minor'], 1)
-        words = 'AT FLOOD STAGE' if gap == 0 else f"{abs(gap):.1f} FT {'ABOVE' if gap > 0 else 'BELOW'} FLOOD STAGE"
-        if record and s['label'] in ('FORECAST CREST', 'RISING TO') and float(s['value']) > record[0]:
-            words = f'WOULD BREAK {record[1]} RECORD'
-        pc = category(float(s['value']), stages)
-        g.append(f'<rect x="{RX+4}" y="610" width="{RW-8}" height="60" fill="{COLOR[pc] if pc else PALE}"/>')
-        txt(cx, 652, words, 34, INK[pc] if pc else NAVY)
+    if watch:
+        change = trend(obs)
+        word = '--' if change is None else 'RISING' if change >= .2 else 'FALLING' if change <= -.2 else 'STEADY'
+        note = {'--': 'NO TREND AVAILABLE', 'STEADY': 'OVER THE PAST HOUR'}.get(word) or f"{'UP' if change > 0 else 'DOWN'} {abs(change):.1f} FT IN 1 HOUR"
+        box(390, 284, NAVY, edge)
+        txt(cx, 440, f'{creek} LEVEL IS', 36, '#7CC8FF')
+        txt(cx, 536, word, 100, '#FFFFFF')
+        txt(cx, 588, note, 36, '#FFFFFF')
+        if 'minor' in stages:
+            gap = round(float(s['now']) - stages['minor'], 1)
+            words = 'AT FLOOD STAGE' if gap == 0 else f"{abs(gap):.1f} FT {'ABOVE' if gap > 0 else 'BELOW'} FLOOD STAGE"
+            pc = s['now_cat']
+            g.append(f'<rect x="{RX+4}" y="610" width="{RW-8}" height="60" fill="{COLOR[pc] if pc else PALE}"/>')
+            txt(cx, 652, words, 34, INK[pc] if pc else NAVY)
+    else:
+        box(390, 284, NAVY, edge)
+        txt(cx, 440, s['label'], 36, '#7CC8FF')
+        value(536, s['value'], '#FFFFFF')
+        txt(cx, 588, s['when'], 40, '#FFFFFF')
+        if s['value'] != '--' and 'minor' in stages:
+            gap = round(float(s['value']) - stages['minor'], 1)
+            words = 'AT FLOOD STAGE' if gap == 0 else f"{abs(gap):.1f} FT {'ABOVE' if gap > 0 else 'BELOW'} FLOOD STAGE"
+            if record and s['label'] in ('FORECAST CREST', 'RISING TO') and float(s['value']) > record[0]:
+                words = f'WOULD BREAK {record[1]} RECORD'
+            pc = category(float(s['value']), stages)
+            g.append(f'<rect x="{RX+4}" y="610" width="{RW-8}" height="60" fill="{COLOR[pc] if pc else PALE}"/>')
+            txt(cx, 652, words, 34, INK[pc] if pc else NAVY)
     box(688, 182, '#FFFFFF', edge)
     stale = now - now_t > timedelta(hours=3)
-    txt(cx, 732, 'RIVER LEVEL NOW', 34, NAVY)
+    txt(cx, 732, f'{creek} LEVEL NOW', 34, NAVY)
     g.append(f'<text x="{cx}" y="806" font-size="80" font-weight="800" fill="{NAVY}" text-anchor="middle">{s["now"]}<tspan font-size="42" dx="10">FT</tspan></text>')
     txt(cx, 848, ('LAST REPORT ' if stale else 'AS OF ') + clock(now_t), 30, '#C81E2B' if stale else NAVY, 800 if stale else 600)
     f6, f8 = fonts
