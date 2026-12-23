@@ -1,5 +1,5 @@
-{"counts": {"Alamance": 0, "Caswell": 0, "Chatham": 0, "Davidson": 209, "Davie": 0, "Forsyth": 5,
-            "Guilford": 134, "Montgomery": 0, "Randolph": 18, "Rockingham": 0, "Stokes": 1,
+{"counts": {"Alamance": 2, "Caswell": 0, "Chatham": 0, "Davidson": 1, "Davie": 0, "Forsyth": 2,
+            "Guilford": 1, "Montgomery": 1, "Randolph": 18, "Rockingham": 3, "Stokes": 1,
             "Surry": 5, "Wilkes": 2, "Yadkin": 0},
- "as_of": "2026-12-23T15:05:00-05:00", "use_until": "2026-12-23T17:05:00-05:00",
+ "as_of": "2026-12-23T15:35:00-05:00", "use_until": "2026-12-23T17:05:00-05:00",
  "source": "PowerOutage.us"}
