@@ -14,9 +14,9 @@ ET = ZoneInfo('America/New_York')
 API = 'https://api.water.noaa.gov/nwps/v1/gauges/'
 GAUGES = {'HAWN7': 'haw_river', 'YADN7': 'yadkin_river',
           'DVLV2': 'dan_river_danville', 'WENN7': 'dan_river_wentworth',
-          'NBUN7': 'north_buffalo_creek'}
+          'NBUN7': 'north_buffalo_creek', 'STFN7': 'fisher_river'}
 # gauges NOAA measures but doesn't forecast: these show the trend instead of a crest
-TREND_ONLY = {'north_buffalo_creek'}
+TREND_ONLY = {'north_buffalo_creek', 'fisher_river'}
 CATS = ['action', 'minor', 'moderate', 'major']
 # station colors by choice (NOAA's own key is yellow, orange, red, purple)
 COLOR = {'action': '#1B78D0', 'minor': '#FFD43B', 'moderate': '#F58A1F', 'major': '#C81E2B'}
