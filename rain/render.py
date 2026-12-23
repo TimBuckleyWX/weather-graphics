@@ -18,6 +18,8 @@ TOWNS = {'GREENSBORO': ('NC_ASOS', 'GSO'), 'WINSTON-SALEM': ('NC_ASOS', 'INT'), 
          'LEXINGTON': ('NC_ASOS', 'EXX'), 'ASHEBORO': ('NC_ASOS', 'HBI'), 'REIDSVILLE': ('NC_ASOS', 'SIF'),
          'SILER CITY': ('NC_ASOS', 'SCR'), 'MOUNT AIRY': ('NC_ASOS', 'MWK'), 'WILKESBORO': ('NC_ASOS', 'UKF'),
          'DANVILLE': ('VA_ASOS', 'DAN'), 'PILOT MOUNTAIN': ('NC_DCP', 'PLTN7'), 'SPARTA': ('NC_DCP', 'SPAN7')}
+# left off standing room first when there are more than 14 towns
+EXTRAS = ['MEBANE', 'SILER CITY', 'DANVILLE', 'THOMASVILLE']
 NAVY, LINE = '#022E67', '#5BA4E6'
 
 
@@ -82,6 +84,9 @@ def subtitle(first, last, seen):
 
 
 def page_html(kind, rows, sub, fonts, plate):
+    if kind == 'sr':
+        over = max(0, len(rows) - 14)
+        rows = [r for r in rows if r[0] not in [t for t in EXTRAS if t in dict(rows)][:over]][:14]
     n, g = len(rows), []
     cols = 2 if kind == 'sr' or n <= 12 else 3
     x0, gap = (728 if kind == 'sr' else 88), 26
@@ -90,16 +95,16 @@ def page_html(kind, rows, sub, fonts, plate):
     h = min(97, (652 - 13 * (per - 1)) / per)
     big = kind == 'full' and cols == 2
     size, num, box = (56, 68, 230) if big else (37, 52, 170) if kind == 'sr' else (40, 56, 182)
-    def txt(x, y, t, s, fill, a, weight=800, fit=None):
+    def txt(x, y, t, s, fill, a, weight=800, fit=None, inch=False):
         g.append(f'<text x="{x:.1f}" y="{y + s * .352:.1f}" font-size="{s}" font-weight="{weight}" fill="{fill}" text-anchor="{a}"'
-                 + (f' data-fit="{fit:.0f}"' if fit else '') + f'>{t}</text>')
+                 + (f' data-fit="{fit:.0f}"' if fit else '') + (' data-inch="1"' if inch else '') + f'>{t}</text>')
     txt(1040, 144.7, sub, 49.5, NAVY, 'middle', 600, 960)
     for i, (town, v) in enumerate(rows):
         x, y = x0 + (i // per) * (w + gap), 202 + (i % per) * (h + 13)
         g.append(f'<rect x="{x}" y="{y}" width="{w - box - 10}" height="{h}" fill="#fff"/>')
         g.append(f'<rect x="{x + w - box + 2}" y="{y + 2}" width="{box - 4}" height="{h - 4}" fill="{NAVY}" stroke="{LINE}" stroke-width="4"/>')
         txt(x + 20, y + h / 2, town, size, NAVY, 'start', fit=w - box - 45)
-        txt(x + w - box / 2, y + h / 2, 'TRACE' if 0 < v < .005 else f'{v:.2f}&quot;', num, '#fff', 'middle', fit=box - 24)
+        txt(x + w - box / 2, y + h / 2, 'TRACE' if 0 < v < .005 else f'{v:.2f}', num, '#fff', 'middle', fit=box - 24, inch=not 0 < v < .005)
     return f'''<style>@font-face{{font-family:P;font-weight:600;src:url(data:font/woff2;base64,{fonts[0]})}}
 @font-face{{font-family:P;font-weight:800;src:url(data:font/woff2;base64,{fonts[1]})}}body{{margin:0}}svg{{display:block;font-family:P}}</style>
 <svg width="1920" height="1080"><image href="data:image/png;base64,{plate}" width="1920" height="1080"/>{''.join(g)}</svg>'''
@@ -118,6 +123,11 @@ def shoot(page, markup, out):
     ok = page.evaluate("""async()=>{await Promise.all([document.fonts.load('600 30px P'),document.fonts.load('800 30px P')]);
       document.querySelectorAll('[data-fit]').forEach(t=>{const w=t.getComputedTextLength(),m=+t.dataset.fit;
         if(w>m){const s=+t.getAttribute('font-size'),n=s*m/w;t.setAttribute('font-size',n);t.setAttribute('y',+t.getAttribute('y')-(s-n)*.352)}});
+      // inch marks are drawn, because the font secret has no quote mark
+      document.querySelectorAll('[data-inch]').forEach(t=>{const s=+t.getAttribute('font-size'),m=.34*s,x=+t.getAttribute('x')-m/2,top=+t.getAttribute('y')-.705*s;
+        t.setAttribute('x',x);let l=x+t.getComputedTextLength()/2+.035*s;
+        for(let i=0;i<2;i++,l+=.175*s){const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+          p.setAttribute('points',`${l+.01*s},${top} ${l+.155*s},${top} ${l+.105*s},${top+.27*s} ${l+.02*s},${top+.27*s}`);p.setAttribute('fill',t.getAttribute('fill'));t.after(p)}});
       return [...document.fonts].every(f=>f.status==='loaded')}""")
     if not ok:
         raise RuntimeError('fonts did not load; check the WI_FONTS secret')
@@ -132,7 +142,7 @@ def main():
     rows = sorted(got.items(), key=lambda r: (-round(r[1], 2), r[0]))
     sub = subtitle(first, last, seen)
     fonts = os.environ['WI_FONTS'].strip().split('.')
-    check_letters(fonts, (sub, ''.join(got) + '0123456789."TRACE'))
+    check_letters(fonts, (sub, ''.join(got) + '0123456789.TRACE'))
     plate = base64.b64encode((HERE / 'plate.png').read_bytes()).decode()
     with sync_playwright() as p:
         page = p.chromium.launch(channel='chrome').new_page(viewport={'width': 1920, 'height': 1080})

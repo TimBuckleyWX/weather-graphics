@@ -1,7 +1,5 @@
 name: Rain totals
 on:
-  schedule:
-    - cron: '4,34 * * * *'   # every 30 minutes
   workflow_dispatch:          # "Run workflow" button for an update on demand
   push:                       # changes to the rain folder publish right away
     branches: [main]

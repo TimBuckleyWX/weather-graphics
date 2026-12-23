@@ -1,6 +1,7 @@
 # Rainfall totals
 
-GitHub redraws both graphics about every 30 minutes and posts them on the `rain` branch.
+Both graphics are redrawn on demand, not on a schedule, and posted on the `rain` branch.
+Use Actions > Rain totals > Run workflow for airports and automated gauges alone, or push new numbers in `manual.json`.
 
 - **Totals** run from midnight, from airport stations and automated gauges (via the Iowa Environmental Mesonet).
 - **Storm totals:** `settings.json` holds a first and last day (`{"storm_start": "2026-12-23", "storm_end": "2026-12-24"}`).
