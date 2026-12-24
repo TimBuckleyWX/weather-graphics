@@ -24,11 +24,13 @@ jobs:
       - name: Draw and publish
         if: steps.ready.outputs.ok
         run: |
-          pip install -q playwright
+          pip install -q playwright fonttools brotli
           mkdir -p "$RUNNER_TEMP/live"
           # start from the current images, so a gauge that fails keeps its last one
           if git fetch -q --depth 1 origin rivers; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/live"; fi
           rc=0; python rivers/render.py "$RUNNER_TEMP/live" || rc=$?
+          python rivers/top.py "$RUNNER_TEMP/live" || rc=$?   # five closest to flood stage
+          rm -f "$RUNNER_TEMP"/live/*.tmp.jpg
           # one commit, replaced each time, so the repo does not grow
           cd "$RUNNER_TEMP/live"
           git init -q -b rivers
