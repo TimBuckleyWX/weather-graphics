@@ -1,7 +1,10 @@
 name: Water supply
 on:
   schedule:
-    - cron: '26 * * * *'      # every hour; the city posts one reading a day
+    # Once a day at 8:15 AM Eastern. GitHub uses UTC and skips or delays some runs, so there are extra tries;
+    # due.py lets only the first one at or after 8:15 AM draw, in both winter and summer time.
+    - cron: '15,45 12-13 * * *'
+    - cron: '15,45 14 * * *'
   workflow_dispatch:          # "Run workflow" button for an update on demand
   push:                       # changes to the water folder publish right away
     branches: [main]
@@ -20,12 +23,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Draw and publish
+      - name: See if today's run is still due
+        id: due
         run: |
-          pip install -q playwright fonttools brotli
           mkdir -p "$RUNNER_TEMP/live"
           # if anything fails, the last images stay up untouched
           if git fetch -q --depth 1 origin water; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/live"; fi
+          if [ "${{ github.event_name }}" != schedule ]; then echo "go=yes" >> "$GITHUB_OUTPUT"
+          else echo "go=$(python water/due.py "$RUNNER_TEMP/live/status.json")" >> "$GITHUB_OUTPUT"; fi
+      - name: Draw and publish
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          pip install -q playwright fonttools brotli
           python water/render.py "$RUNNER_TEMP/live"
           # one commit, replaced each time, so the repo does not grow
           cd "$RUNNER_TEMP/live"

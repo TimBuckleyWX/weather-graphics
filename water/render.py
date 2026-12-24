@@ -146,8 +146,8 @@ def main():
         for a, b in done:   # replace all four together, only once all are drawn
             a.replace(b)
     late = (datetime.now(ZoneInfo('America/New_York')).date() - day).days > 2
-    # the workflow fails once for each stretch of old data, so there is one email and not one an hour
-    status.write_text(json.dumps({'reading': str(day), **{k: round(rows[-1][k], 1) for k in KEYS}, 'warned': str(day) if late else ''}))
+    # the workflow fails once for each stretch of old data, so there is one email and not one a day
+    status.write_text(json.dumps({'drawn': datetime.now(ZoneInfo('America/New_York')).isoformat(timespec='seconds'), 'reading': str(day), **{k: round(rows[-1][k], 1) for k in KEYS}, 'warned': str(day) if late else ''}))
     if late and old.get('warned') != str(day):
         Path(os.environ.get('RUNNER_TEMP', '/tmp'), 'old_data').write_text(str(day))
     print(status.read_text())
