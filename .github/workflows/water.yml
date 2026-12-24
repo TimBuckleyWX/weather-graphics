@@ -1,0 +1,38 @@
+name: Water supply
+on:
+  schedule:
+    - cron: '26 * * * *'      # every hour; the city posts one reading a day
+  workflow_dispatch:          # "Run workflow" button for an update on demand
+  push:                       # changes to the water folder publish right away
+    branches: [main]
+    paths: ['water/**', '.github/workflows/water.yml']
+permissions:
+  contents: write
+concurrency:
+  group: water
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WI_FONTS: ${{ secrets.WI_FONTS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Draw and publish
+        run: |
+          pip install -q playwright fonttools brotli
+          mkdir -p "$RUNNER_TEMP/live"
+          # if anything fails, the last images stay up untouched
+          if git fetch -q --depth 1 origin water; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/live"; fi
+          python water/render.py "$RUNNER_TEMP/live"
+          # one commit, replaced each time, so the repo does not grow
+          cd "$RUNNER_TEMP/live"
+          git init -q -b water
+          git add ./*.jpg status.json
+          git -c user.name='water-graphics' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Water supply $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" water
+      - name: Warn once if the city's data is old
+        run: |
+          if [ -f "$RUNNER_TEMP/old_data" ]; then echo "::error::The city's newest reading is from $(cat "$RUNNER_TEMP/old_data")"; exit 1; fi
