@@ -17,9 +17,9 @@ API = 'https://mesonet.agron.iastate.edu/api/1/'
 TOWNS = {'GREENSBORO': ('NC_ASOS', 'GSO'), 'WINSTON-SALEM': ('NC_ASOS', 'INT'), 'BURLINGTON': ('NC_ASOS', 'BUY'),
          'LEXINGTON': ('NC_ASOS', 'EXX'), 'ASHEBORO': ('NC_ASOS', 'HBI'), 'REIDSVILLE': ('NC_ASOS', 'SIF'),
          'SILER CITY': ('NC_ASOS', 'SCR'), 'MOUNT AIRY': ('NC_ASOS', 'MWK'), 'WILKESBORO': ('NC_ASOS', 'UKF'),
-         'DANVILLE': ('VA_ASOS', 'DAN'), 'PILOT MOUNTAIN': ('NC_DCP', 'PLTN7'), 'SPARTA': ('NC_DCP', 'SPAN7')}
+         'PILOT MOUNTAIN': ('NC_DCP', 'PLTN7'), 'SPARTA': ('NC_DCP', 'SPAN7')}
 # left off standing room first when there are more than 14 towns
-EXTRAS = ['MEBANE', 'SILER CITY', 'DANVILLE', 'THOMASVILLE']
+EXTRAS = ['MEBANE', 'SILER CITY', 'THOMASVILLE', 'EDEN']
 NAVY, LINE = '#022E67', '#5BA4E6'
 
 
