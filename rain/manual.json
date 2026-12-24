@@ -1,12 +1,12 @@
 {
  "towns": {
-  "High Point": 1.9,
-  "Kernersville": 1.95,
-  "Lewisville": 2.54,
-  "Eden": 1.51,
-  "Thomasville": 1.4,
-  "Mebane": 0.77,
-  "Danville": 0.98
+  "High Point": 2.11,
+  "Kernersville": 2.08,
+  "Lewisville": 2.59,
+  "Eden": 1.7,
+  "Thomasville": 1.55,
+  "Mebane": 0.95,
+  "Danville": 1.1
  },
- "use_until": "2026-12-24T09:01:00-05:00"
+ "use_until": "2026-12-24T15:35:00-05:00"
 }
