@@ -1,6 +1,6 @@
 # Power outage maps
 
-GitHub redraws both maps about every 30 minutes from ReadyNC and posts them on the `outages` branch.
+GitHub redraws both maps on a 10-minute schedule (GitHub skips some runs) from ReadyNC and posts them on the `outages` branch.
 
 ## Using hand-entered numbers (for example, PowerOutage.us)
 

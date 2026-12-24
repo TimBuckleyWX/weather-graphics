@@ -1,7 +1,7 @@
 name: Power outages
 on:
   schedule:
-    - cron: '27,57 * * * *'   # every 30 minutes
+    - cron: '8,18,28,38,48,58 * * * *'   # every 10 minutes; GitHub skips many of these
   workflow_dispatch:          # "Run workflow" button for an update on demand
   push:                       # hand-entered numbers (outages/manual.json) publish right away
     branches: [main]

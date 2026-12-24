@@ -1,7 +1,7 @@
 name: River levels
 on:
   schedule:
-    - cron: '12,42 * * * *'   # every 30 minutes
+    - cron: '3,13,23,33,43,53 * * * *'   # every 10 minutes; GitHub skips many of these
   workflow_dispatch:          # "Run workflow" button for an update on demand
 permissions:
   contents: write
