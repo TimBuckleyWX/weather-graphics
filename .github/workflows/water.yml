@@ -2,7 +2,7 @@ name: Water supply
 on:
   schedule:
     # Once a day at 8:15 AM Eastern. GitHub uses UTC and skips or delays some runs, so there are extra tries;
-    # due.py lets only the first one at or after 8:15 AM draw, in both winter and summer time.
+    # due.py draws at 8:15 AM or later, winter and summer, and stops once yesterday's reading is in.
     - cron: '15,45 12-13 * * *'
     - cron: '15,45 14 * * *'
   workflow_dispatch:          # "Run workflow" button for an update on demand
