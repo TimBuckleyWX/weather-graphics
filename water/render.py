@@ -86,7 +86,11 @@ def supply(sr, rows):
     for r, fill, dx, dy in marks:
         x, y = xx(r['day']), yy(r['TotalPercent'])
         art.g.append(f'<circle cx="{x}" cy="{y}" r="14" fill="{fill}" stroke="{NAVY}" stroke-width="5"/>')
-        art.text(x + dx, y + dy, num(r['TotalPercent']), s, NAVY, 'middle', pct=True)
+        if r is now and r['TotalPercent'] > 90:   # no room above, so the label goes under the line
+            under = max(yy(q['TotalPercent']) for q in rows if xx(q['day']) > R - 2.5 * s)
+            art.text(R - 14, under + 18 + s * .36, num(r['TotalPercent']), s, NAVY, 'end', pct=True)
+        else:
+            art.text(x + dx, y + dy, num(r['TotalPercent']), s, NAVY, 'middle', pct=True)
     a, b = num(now['TotalPercent']), num(now['TotalPercent']) - num(low['TotalPercent'])
     since = f"SINCE {MONTHS[low['day'].month - 1]} {low['day'].day}"
     if sr:
