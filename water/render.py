@@ -54,8 +54,12 @@ class Art:
 
 def lakes(sr, rows):
     art, now = Art(), rows[-1]
+    day = json.loads((HERE / 'settings.json').read_text())['lakes_compare']
+    then = next(r for r in rows if str(r['day']) == day)   # the earlier day shown under each lake
     for x, k in zip((728, 1104, 1480) if sr else (88, 860, 1497), KEYS):
         art.text(x + 28, 377, num(now[k]), 86, WHITE, pct=True)
+        art.text(x + 28, 508, f"{MONTHS[then['day'].month - 1]} {then['day'].day}", 34, NAVY)
+        art.text(x + (324 if sr else 307), 508, num(then[k]), 52, NAVY, 'end', pct=True)
     return art.g
 
 
