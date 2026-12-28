@@ -108,7 +108,7 @@ def townsend(sr, rows):
     art = Art()
     rows = [r for r in rows if r['TownsendInchesDown'] is not None]
     end = rows[-1]['day']
-    start = date.fromisoformat(json.loads((HERE / 'settings.json').read_text()).get('graph_start') or str(end - timedelta(days=60)))
+    start = date.fromisoformat(json.loads((HERE / 'settings.json').read_text()).get('townsend_start') or str(end - timedelta(days=60)))
     rows = [r for r in rows if r['day'] >= start]
     span = (end - start).days
     v = [-r['TownsendInchesDown'] for r in rows]   # inches below full
@@ -116,8 +116,7 @@ def townsend(sr, rows):
         raise RuntimeError('the Townsend levels look wrong; keeping the last images')
     i = max(range(len(v)), key=lambda k: v[k])
     low, now = int(v[i] + .5), max(0, int(v[-1] + .5))
-    n = max(1, int(span / 30.4 + .5))
-    art.text(1040, 144.7, f'GREENSBORO – LAST {n} MONTHS' if n > 1 else 'GREENSBORO – LAST MONTH', 49.5, NAVY, 'middle', 600)
+    art.text(1040, 144.7, 'GREENSBORO WATER SUPPLY', 49.5, NAVY, 'middle', 600)
     X, Y, W, H = (728, 392, 1104, 478) if sr else (88, 200, 1204, 670)
     L, R = X + (122 if sr else 140), X + W - (70 if sr else 84)
     T, B = Y + (78 if sr else 96), Y + H - (64 if sr else 78)
@@ -133,7 +132,9 @@ def townsend(sr, rows):
     s, word = 50 if sr else 64, 'FULL' if now == 0 else f'{now} IN.'
     for d, q, fill in ((rows[i]['day'], v[i], WHITE), (end, v[-1], NAVY)):
         art.g.append(f'<circle cx="{xx(d)}" cy="{yy(q)}" r="14" fill="{fill}" stroke="{NAVY}" stroke-width="5"/>')
-    if (end - rows[i]['day']).days > 8:
+    if (end - rows[i]['day']).days > 8 and i < 14:   # near the left edge, so the label goes right of the dot
+        art.text(xx(rows[i]['day']) + 66, min(yy(v[i]) + 8, B - s * .36 - 8), f'{low} IN.', s, NAVY)
+    elif (end - rows[i]['day']).days > 8:
         art.text(xx(rows[i]['day']) + 8, yy(min(v[max(0, i - 14):i + 1])) - s * .36 - 20, f'{low} IN.', s, NAVY, 'end')
     under = max(yy(q) for r, q in zip(rows, v) if xx(r['day']) > R - 2.6 * s)
     art.text(R - 14, under + 18 + s * .36, word, s, NAVY, 'end')
