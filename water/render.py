@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).parent
 URL = ('https://gis.greensboro-nc.gov/arcgis/rest/services/WaterResources/DroughtWaterStatus_MS/FeatureServer/0/query'
-       '?where=TotalPercent+IS+NOT+NULL&outFields=Date,BrandtPercent,HigginsPercent,TownsendPercent,TotalPercent'
+       '?where=TotalPercent+IS+NOT+NULL&outFields=Date,BrandtPercent,HigginsPercent,TownsendPercent,TotalPercent,TownsendInchesDown'
        '&orderByFields=Date+ASC&returnGeometry=false&f=json')
 KEYS = ('HigginsPercent', 'BrandtPercent', 'TownsendPercent', 'TotalPercent')
 NAVY, WHITE = '#022E67', '#FFFFFF'
@@ -104,6 +104,53 @@ def supply(sr, rows):
     return art.g
 
 
+def townsend(sr, rows):
+    art = Art()
+    rows = [r for r in rows if r['TownsendInchesDown'] is not None]
+    end = rows[-1]['day']
+    start = date.fromisoformat(json.loads((HERE / 'settings.json').read_text()).get('graph_start') or str(end - timedelta(days=60)))
+    rows = [r for r in rows if r['day'] >= start]
+    span = (end - start).days
+    v = [-r['TownsendInchesDown'] for r in rows]   # inches below full
+    if len(rows) < 10 or not all(-12 < q < 100 for q in v) or abs(v[-1] - v[-2]) > 60:
+        raise RuntimeError('the Townsend levels look wrong; keeping the last images')
+    i = max(range(len(v)), key=lambda k: v[k])
+    low, now = int(v[i] + .5), max(0, int(v[-1] + .5))
+    n = max(1, int(span / 30.4 + .5))
+    art.text(1040, 144.7, f'GREENSBORO – LAST {n} MONTHS' if n > 1 else 'GREENSBORO – LAST MONTH', 49.5, NAVY, 'middle', 600)
+    X, Y, W, H = (728, 392, 1104, 478) if sr else (88, 200, 1204, 670)
+    L, R = X + (122 if sr else 140), X + W - (70 if sr else 84)
+    T, B = Y + (78 if sr else 96), Y + H - (64 if sr else 78)
+    xx = lambda d: L + (d - start).days / span * (R - L)
+    yy = lambda q: T + q / 100 * (B - T)
+    line = ' '.join(f"{xx(r['day']):.1f},{yy(q):.1f}" for r, q in zip(rows, v))
+    art.g.append(f'<polygon points="{xx(rows[0]["day"])},{B} {line} {R},{B}" fill="#CFE3F7"/>'
+                 f'<line x1="{L}" x2="{X + W - 30}" y1="{T}" y2="{T}" stroke="{NAVY}" stroke-width="4"/>'
+                 f'<polyline points="{line}" fill="none" stroke="#1C6FCB" stroke-width="10" stroke-linejoin="round"/>')
+    for k in range(5):
+        d = start + timedelta(days=round(span * k / 4))
+        art.text(xx(d), B + (38 if sr else 46), 'NOW' if k == 4 else d.strftime('%b ').upper() + str(d.day), 30 if sr else 36, NAVY, 'middle')
+    s, word = 50 if sr else 64, 'FULL' if now == 0 else f'{now} IN.'
+    for d, q, fill in ((rows[i]['day'], v[i], WHITE), (end, v[-1], NAVY)):
+        art.g.append(f'<circle cx="{xx(d)}" cy="{yy(q)}" r="14" fill="{fill}" stroke="{NAVY}" stroke-width="5"/>')
+    if (end - rows[i]['day']).days > 8:
+        art.text(xx(rows[i]['day']) + 8, yy(min(v[max(0, i - 14):i + 1])) - s * .36 - 20, f'{low} IN.', s, NAVY, 'end')
+    under = max(yy(q) for r, q in zip(rows, v) if xx(r['day']) > R - 2.6 * s)
+    art.text(R - 14, under + 18 + s * .36, word, s, NAVY, 'end')
+    since, note = f"INCHES SINCE {MONTHS[rows[i]['day'].month - 1]} {rows[i]['day'].day}", 'LATEST UPDATE' if now == 0 else 'INCHES BELOW FULL'
+    if sr:
+        art.text(1243, 289, 'FULL' if now == 0 else now, 84 if now == 0 else 102, WHITE, 'end')
+        art.text(758, 316, note, 31 if now == 0 else 29, WHITE, 'start', 600)
+        art.text(1804, 289, low - now, 102, NAVY, 'end')
+        art.text(1319, 316, since, 29, NAVY, 'start', 600)
+    else:
+        art.text(1570, 368, 'FULL' if now == 0 else now, 150, WHITE, 'middle')
+        art.text(1570, 478, note, 42, WHITE, 'middle', 600)
+        art.text(1570, 711, low - now, 150, NAVY, 'middle')
+        art.text(1570, 821, since, 40, NAVY, 'middle', 600)
+    return art.g
+
+
 def shoot(page, g, plate, fonts, have, out):
     import re
     for w, chars in zip(('600', '800'), have):
@@ -140,14 +187,16 @@ def main():
     day = rows[-1]['day']
     fonts = os.environ['WI_FONTS'].strip().split('.')
     have = [set(TTFont(io.BytesIO(base64.b64decode(f))).getBestCmap()) for f in fonts]
+    want = {ord(c) for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.–'}
+    print('letters missing from the font secret:', [''.join(map(chr, sorted(want - h))) or 'none' for h in have])
     with sync_playwright() as p:
         page = p.chromium.launch(channel='chrome').new_page(viewport={'width': 1920, 'height': 1080})
         done = []
-        for draw, name in ((lakes, 'city_lake_levels'), (supply, 'water_supply')):
+        for draw, name in ((lakes, 'city_lake_levels'), (supply, 'water_supply'), (townsend, 'lake_townsend')):
             for sr, end in ((0, ''), (1, '_standing_room')):
                 shoot(page, draw(sr, rows), f'plate_{name}{end}.png', fonts, have, out / f'{name}{end}.tmp.jpg')
                 done.append((out / f'{name}{end}.tmp.jpg', out / f'{name}{end}.jpg'))
-        for a, b in done:   # replace all four together, only once all are drawn
+        for a, b in done:   # replace them all together, only once all are drawn
             a.replace(b)
     late = (datetime.now(ZoneInfo('America/New_York')).date() - day).days > 2
     # the workflow fails once for each stretch of old data, so there is one email and not one a day
