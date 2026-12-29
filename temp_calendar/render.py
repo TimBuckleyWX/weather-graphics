@@ -93,8 +93,10 @@ def page_html(day, high, normal, last, fonts):
 *{{margin:0;box-sizing:border-box}}body{{width:1920px;height:1080px;overflow:hidden;font:800 20px/1 P;color:{NAVY};background:url(data:image/jpeg;base64,{b64(HERE / 'background.jpg')}) 0 0/1920px 1080px}}
 div,img{{position:absolute;left:0;top:0;white-space:nowrap}}
 .c{{width:145px;height:{pitch - 4:.2f}px}}.w{{background:{WARM}}}.k{{background:{COOL}}}.e{{background:#fff;box-shadow:inset 0 0 0 2px #C9D6E6}}.g{{background:{NAVY};color:#fff}}
-/* white numbers with a shadow; navy on a white (average) day */
-.w,.k{{color:#fff}}.w b,.k b{{text-shadow:4px 4px 4px rgba(0,0,0,.85)}}.w span,.k span{{position:absolute;left:0;top:0;width:60px;height:50px;filter:drop-shadow(2px 2px 1.5px rgba(0,0,0,.8))}}
+/* white numbers with a shadow on every day */
+.w,.k,.e{{color:#fff}}.w b,.k b,.e b{{text-shadow:4px 4px 4px rgba(0,0,0,.85)}}.w span,.k span,.e span{{position:absolute;left:0;top:0;width:60px;height:50px;filter:drop-shadow(2px 2px 1.5px rgba(0,0,0,.8))}}
+/* white on white needs an edge all the way around */
+.e b{{text-shadow:4px 4px 4px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.9),0 0 5px rgba(0,0,0,.6)}}.e span{{filter:drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(2px 2px 1.5px rgba(0,0,0,.7))}}
 .c i{{position:absolute;left:8px;top:{6 * k:.1f}px;width:{38 * k:.1f}px;height:{32 * k:.1f}px;background:currentColor;-webkit-mask:url(data:image/png;base64,{b64(RAIN / 'days.png')}) 0 0/{1240 * k:.2f}px {32.5 * k:.2f}px no-repeat}}
 .c b{{position:absolute;left:0;right:0;bottom:{5 * k:.1f}px;text-align:center;font-size:{70 * k:.1f}px}}
 .s{{left:1563px;width:269px;text-align:center;font-size:96px;color:#fff}}</style>{left}
