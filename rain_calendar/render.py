@@ -1,6 +1,7 @@
 """Draws the monthly rain calendar for Greensboro (PTI), for the current month through today.
 
-Usage: python render.py OUTPUT_FOLDER [YYYY-MM-DD]
+Usage: python render.py OUTPUT_FOLDER [YYYY-MM-DD | --wait]
+--wait holds until today's rain is in (5:30 PM at the latest), so one run that starts early is enough.
 Past days come from ACIS (the data behind xMACIS), with gaps filled from the NWS climate reports. Today comes from the NWS
 afternoon climate report, out about 4:35 to 5 PM; from 5:15 PM on, the PTI gauge's running total stands in if it is late.
 A trace shows as TR and counts as dry. If a past day is missing, nothing is drawn, so the last image stays up.
@@ -133,8 +134,14 @@ def main():
     from playwright.sync_api import sync_playwright
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     now = datetime.now(ZoneInfo('America/New_York'))
-    day = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else now.date()
+    wait = '--wait' in sys.argv
+    day = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 and not wait else now.date()
     rain, last, normal, source = load(day, now)
+    while wait and source == 'none yet' and (now.hour, now.minute) < (17, 30):
+        print(f'{now:%H:%M} waiting for the NWS report', flush=True)
+        time.sleep(180)
+        now = datetime.now(ZoneInfo('America/New_York'))
+        rain, last, normal, source = load(day, now)
     if not last:
         print('nothing to draw yet for the new month'); return
     fonts = os.environ['WI_FONTS'].strip().split('.')

@@ -2,7 +2,8 @@ name: Rain calendar
 on:
   schedule:
     # Every 10 minutes in the late afternoon and evening. GitHub uses UTC and skips or delays many runs;
-    # due.py starts at 4:35 PM Eastern, winter and summer, and stops once the day's report is drawn.
+    # due.py starts at 4 PM Eastern, winter and summer, and stops once the day's report is drawn. A run that
+    # starts before the report is out waits for it, so any one run from 4 PM on is enough.
     - cron: '7,17,27,37,47,57 20-23 * * *'
     - cron: '7,37 0-1 * * *'
   workflow_dispatch:          # "Run workflow" button for an update on demand
@@ -13,10 +14,11 @@ permissions:
   contents: write
 concurrency:
   group: rain-calendar
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}   # an update on demand never waits in line
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 110
     env:
       WI_FONTS: ${{ secrets.WI_FONTS }}
     steps:
@@ -35,7 +37,7 @@ jobs:
         if: steps.due.outputs.go == 'yes'
         run: |
           pip install -q playwright fonttools brotli
-          python rain_calendar/render.py "$RUNNER_TEMP/live"
+          python rain_calendar/render.py "$RUNNER_TEMP/live" ${{ github.event_name == 'schedule' && '--wait' || '' }}
           # one commit, replaced each time, so the repo does not grow
           cd "$RUNNER_TEMP/live"
           git init -q -b rain-calendar
