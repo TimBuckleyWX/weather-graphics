@@ -80,7 +80,7 @@ def page_html(day, high, normal, last, fonts):
     cells = ''
     for i in range(weeks * 7):
         d = i - first + 1
-        kind = 'g'
+        kind = 'g' if 1 <= d <= days else 'n'   # a day still to come, or a square with no date
         if 1 <= d <= last:
             kind = 'w' if high[d] > normal[d] else 'k' if high[d] < normal[d] else 'e'
             count[kind] += 1
@@ -92,7 +92,7 @@ def page_html(day, high, normal, last, fonts):
     html = f'''<!doctype html><style>@font-face{{font-family:P;font-weight:800;src:url(data:font/woff2;base64,{fonts[1]})}}
 *{{margin:0;box-sizing:border-box}}body{{width:1920px;height:1080px;overflow:hidden;font:800 20px/1 P;color:{NAVY};background:url(data:image/jpeg;base64,{b64(HERE / 'background.jpg')}) 0 0/1920px 1080px}}
 div,img{{position:absolute;left:0;top:0;white-space:nowrap}}
-.c{{width:145px;height:{pitch - 4:.2f}px}}.w{{background:{WARM}}}.k{{background:{COOL}}}.e{{background:#fff;box-shadow:inset 0 0 0 2px #C9D6E6}}.g{{background:#C6D2E0;color:#5F7896}}
+.c{{width:145px;height:{pitch - 4:.2f}px}}.w{{background:{WARM}}}.k{{background:{COOL}}}.e{{background:#fff;box-shadow:inset 0 0 0 2px #C9D6E6}}.g{{background:{NAVY};color:#fff}}.n{{background:#C6D2E0}}
 /* white numbers with a shadow on every day */
 .w,.k,.e{{color:#fff}}.w b,.k b,.e b{{text-shadow:4px 4px 4px rgba(0,0,0,.85)}}.w span,.k span,.e span{{position:absolute;left:0;top:0;width:60px;height:50px;filter:drop-shadow(2px 2px 1.5px rgba(0,0,0,.8))}}
 /* white on white needs an edge all the way around */
