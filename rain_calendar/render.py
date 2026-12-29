@@ -119,7 +119,7 @@ def page_html(day, rain, last, normal, fonts):
     html = f'''<!doctype html><style>@font-face{{font-family:P;font-weight:800;src:url(data:font/woff2;base64,{fonts[1]})}}
 *{{margin:0;box-sizing:border-box}}body{{width:1920px;height:1080px;overflow:hidden;font:800 20px/1 P;color:{NAVY};background:url(data:image/png;base64,{b64('plate.png')}) 0 0/1920px 1080px}}
 div{{position:absolute;white-space:nowrap}}u{{display:inline-block;height:1em;vertical-align:top;background:currentColor;-webkit-mask-repeat:no-repeat;-webkit-mask-size:{400 / 240:.4f}em 1em;-webkit-mask-position:-{20 / 240:.4f}em 0}}{signs}
-.c{{width:145px;height:{pitch - 4:.2f}px}}.w{{background:{GREEN}}}.d{{background:#fff;box-shadow:inset 0 0 0 2px #C9D6E6}}.g{{background:{NAVY};color:#fff}}.n{{background:#C6D2E0}}
+.c{{width:145px;height:{pitch - 4:.2f}px}}.w{{background:{GREEN}}}.d{{background:#fff;box-shadow:inset 0 0 0 2px #C9D6E6}}.g{{background:#6484A9;color:#fff}}.n{{background:#C6D2E0}}
 .c i{{position:absolute;left:8px;top:{6 * k:.1f}px;width:{38 * k:.1f}px;height:{32 * k:.1f}px;background:currentColor;-webkit-mask:url(data:image/png;base64,{b64('days.png')}) 0 0/{4960 * .25 * k:.2f}px {130 * .25 * k:.2f}px no-repeat}}
 .c b{{position:absolute;left:0;right:0;bottom:{10 * k:.1f}px;text-align:center;font-size:{52 * k:.1f}px;letter-spacing:-1px}}.c u{{margin-right:-1px}}
 .s{{left:1563px;width:269px;text-align:center}}.word{{left:1568px;top:503px;width:259px;height:40px;background:{color};-webkit-mask:url(data:image/png;base64,{b64(word + '.png')}) 0 0/259px 40px}}</style>
