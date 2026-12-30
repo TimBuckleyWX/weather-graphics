@@ -1,6 +1,7 @@
 """Rebuilds the Greensboro climate files in this folder from ACIS (the data behind xMACIS).
-Run: python climate/fetch.py     No packages or keys needed. Data runs through yesterday."""
-import csv, json, urllib.request
+Run: python climate/fetch.py     No packages or keys needed. Data runs through yesterday, or the last day ACIS has in full.
+With --due it only says yes or no: is yesterday still missing from these files?"""
+import csv, json, sys, urllib.request
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -49,6 +50,7 @@ def main():
     data = acis({'sid': SID, 'sdate': 'por', 'edate': str(END), 'elems': [{'name': e} for e in ELEMS]})
     data = [(date.fromisoformat(r[0]), [str(x).strip() for x in r[1:]]) for r in data]
     while data and all(v == 'M' for v in data[0][1]): data.pop(0)
+    while data and 'M' in data[-1][1][:3]: data.pop()      # yesterday is not in yet; a later run adds it
     if len(data) < 40000: raise SystemExit(f'Only {len(data)} days came back; files left alone')
     # daily
     head = ['date','high','low','precip_in','snow_in','snow_depth_in']
@@ -88,6 +90,9 @@ def main():
     n = acis({'sid': SID, 'sdate': '2025-01', 'edate': '2025-12', 'elems': [
         {'name': e, 'interval': 'mly', 'duration': 'mly', 'reduce': k, 'normal': '1'} for e, k in (('maxt','mean'),('mint','mean'),('avgt','mean'),('pcpn','sum'),('snow','sum'))]})
     write('normals_monthly.csv', ['month','normal_high','normal_low','normal_avg','normal_precip_in','normal_snow_in'], [[int(r[0][5:7]), *r[1:]] for r in n])
-    (HERE / 'status.json').write_text(json.dumps({'data_through': str(END), 'first_day': str(data[0][0]), 'days': len(data), 'station': SID}) + '\n')
+    (HERE / 'status.json').write_text(json.dumps({'data_through': str(data[-1][0]), 'first_day': str(data[0][0]), 'days': len(data), 'station': SID}) + '\n')
     print((HERE / 'status.json').read_text())
-main()
+if '--due' in sys.argv:
+    print('yes' if json.loads((HERE / 'status.json').read_text())['data_through'] < str(END) else 'no')
+else:
+    main()

@@ -1,0 +1,29 @@
+name: Climate data
+on:
+  schedule:
+    # Mornings, about 5 AM to noon Eastern. GitHub uses UTC and skips or delays runs, so there are extra tries;
+    # fetch.py --due stops them once yesterday's data is in.
+    - cron: '7,27,47 10-15 * * *'
+  workflow_dispatch:          # "Run workflow" button for an update on demand
+permissions:
+  contents: write
+concurrency:
+  group: climate
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the files
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(python climate/fetch.py --due)" = no ]; then echo "Already up to date"; exit 0; fi
+          python climate/fetch.py     # if this fails, the last files stay up untouched
+          git add climate
+          if git diff --cached --quiet; then echo "Nothing new yet"; exit 0; fi
+          git -c user.name='climate-data' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Climate data through $(python -c "import json; print(json.load(open('climate/status.json'))['data_through'])")"
+          # something else may have been added to main meanwhile
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; sleep 5; git fetch -q origin main && git rebase -q FETCH_HEAD; done
+          exit 1

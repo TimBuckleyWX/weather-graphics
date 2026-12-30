@@ -22,6 +22,9 @@ Daily weather history for Greensboro, NC, from ACIS (the data behind xMACIS). `s
 - Units are Fahrenheit and inches. Feb 29 has no precipitation or snow normal.
 
 ## Updating
+GitHub rebuilds every file each morning (`.github/workflows/climate.yml`): tries from about 5 AM Eastern until yesterday is in, and
+late corrections to past days are picked up too. On demand: Actions > Climate data > Run workflow.
+
 `python climate/fetch.py` rebuilds every file through yesterday. It needs no packages or keys, only access to data.rcc-acis.org.
 
 Direct links: `https://raw.githubusercontent.com/TimBuckleyWX/weather-graphics/main/climate/<file>`
