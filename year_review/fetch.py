@@ -62,6 +62,21 @@ for m in range(1, 13):
         nrm = sum((r['normal_high'] + r['normal_low']) / 2 for r in sel) / len(sel)
         months[m] = {'avg_temp': round(avg, 1), 'normal_avg_temp': round(nrm, 1), 'departure': round(avg - nrm, 1), 'days': len(sel)}
 
+# rank each 2026 month (and the year to date) against every earlier year, mean of daily (high+low)/2, complete months only
+agg = defaultdict(lambda: [0.0, 0])
+for d, hi, lo in hist:
+    hi, lo = num(hi), num(lo)
+    if hi is None or lo is None: continue
+    y, m = int(d[:4]), int(d[5:7])
+    agg[(y, m)][0] += (hi + lo) / 2; agg[(y, m)][1] += 1
+import calendar
+for m, v in months.items():
+    ys = {y: a[0] / a[1] for (y, mm), a in agg.items() if mm == m and a[1] >= calendar.monthrange(y, m)[1] - 2}
+    if YEAR in ys:
+        better = sorted(y for y, t in ys.items() if round(t, 1) > round(ys[YEAR], 1))
+        tied = sorted(y for y, t in ys.items() if round(t, 1) == round(ys[YEAR], 1) and y != YEAR)
+        v['warmest_rank'] = len(better) + 1; v['tied_with_years'] = tied; v['years_compared'] = len(ys)
+        v['coldest_rank'] = len([1 for y, t in ys.items() if round(t, 1) < round(ys[YEAR], 1)]) + 1
 hs = [r for r in rows if r['high'] is not None]; ls = [r for r in rows if r['low'] is not None]
 summary = {
     'last_date': rows[-1]['date'] if rows else None,
