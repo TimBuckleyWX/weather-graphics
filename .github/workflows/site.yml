@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - uses: actions/setup-python@v5   # its own Python, so build_data.py (run with -I) can see what pip installs
+        with:
+          python-version: '3.13'
       - name: See if a refresh is due
         id: due
         run: |
