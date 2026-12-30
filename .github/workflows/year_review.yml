@@ -1,0 +1,22 @@
+name: Year review data
+on:
+  workflow_dispatch:
+  push:
+    branches: [year-review-setup]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull 2026 data
+        run: python year_review/fetch.py "$RUNNER_TEMP/data" 2026
+      - name: Publish to the year-review-data branch
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git init -q -b year-review-data
+          git add gso_2026.json
+          git -c user.name='year-review' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Greensboro 2026 daily data $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" year-review-data
