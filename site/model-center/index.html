@@ -1,0 +1,801 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WFMY Weather Impact Model Center</title>
+<meta name="robots" content="noindex">
+<script>/* Save PNG buttons, outside Claude */
+window.claude={use:async n=>n==='downloads'?{save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}}:null};</script>
+<style>
+/* VOICE: forecast desk working sheet, clinical and fast to scan.
+   IDEA: the meteorologist's model run sheet, with the plume and spread charts a forecaster checks first.
+   PICTURE: member-dot spread chart and plume charts, normals dashed through them.
+   COLOUR and TYPE: Weather Impact navy #022E67, blue #285DA3, ice #59C8FF; Proxima Nova.
+   LAYOUT: station bar + city picker; odds; spread; plumes; deterministic; daily; temps. */
+@font-face{font-family:WIPN;src:url(pn600.woff2);font-weight:600}
+@font-face{font-family:WIPN;src:url(pn800.woff2);font-weight:800}
+:root{color-scheme:light dark;--bg:light-dark(#eef2f8,#0b1526);--card:light-dark(#fff,#13213a);--ink:light-dark(#022E67,#e6eefb);--sub:light-dark(#285DA3,#8fb6ea);--line:light-dark(#C9D2E0,#26395a);--navy:#022E67;--hi:89,200,255;--band:light-dark(#cfe3f8,#21406b);--band2:light-dark(#9fc6ef,#2f5c96);--norm:light-dark(#7A889E,#9aa8bf)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.45 WIPN,"Proxima Nova",system-ui,sans-serif;overflow-x:clip}
+h2{font-weight:800;font-size:28px;line-height:1.1;margin:0 0 4px}
+.note{color:var(--sub);font-size:14px;margin:0 0 14px;max-width:80ch}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:14px max(4vw,16px) 14px;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logos{background:#fff;display:flex;gap:12px;align-items:center;padding:6px 12px}
+.logos img{height:40px;width:auto;display:block}
+.brand h1{font-weight:800;font-size:clamp(24px,3vw,34px);margin:0;line-height:1}
+.upd{font-size:14px;color:#D6EBFF;margin-left:auto}
+.cities{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:2px}
+.cities button{flex:none;font:inherit;font-size:15px;min-height:40px;padding:0 14px;border:2px solid #59C8FF;background:transparent;color:#fff;cursor:pointer}
+.cities button[aria-pressed=true]{background:#59C8FF;color:var(--navy);font-weight:800}
+.period{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:16px}
+.period label{min-width:7.5em}.period b{font-size:22px;font-weight:800}
+.plab{min-width:5.5em}
+.dual{position:relative;flex:1 1 300px;max-width:620px;height:40px}.dual i,.dual b{position:absolute;top:16px;height:8px;border-radius:4px}.dual i{left:0;right:0;background:#4a6c9c}.dual b{background:#59C8FF}
+.dual input{position:absolute;inset:0;width:100%;height:40px;margin:0;background:none;-webkit-appearance:none;appearance:none;pointer-events:none}
+.dual input::-webkit-slider-runnable-track{height:40px;background:none}.dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:28px;height:28px;margin-top:6px;border-radius:50%;background:#fff;border:5px solid #59C8FF;cursor:grab}
+.dual input::-moz-range-track{background:none}.dual input::-moz-range-thumb{pointer-events:auto;width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid #59C8FF;cursor:grab}
+.pre{display:flex;gap:6px}.pre button{font:inherit;font-size:14px;font-weight:800;min-height:36px;padding:0 12px;border:2px solid #59C8FF;background:transparent;color:#fff;cursor:pointer}.pre button[aria-pressed=true]{background:#59C8FF;color:#022E67}
+#perDates{color:#D6EBFF;font-size:14px}
+.jump{display:flex;gap:16px;overflow-x:auto;margin-top:10px;font-size:14px}
+.jump a{color:#D6EBFF;flex:none;text-decoration:none;border-bottom:2px solid transparent}
+.jump a:hover{border-bottom-color:#59C8FF}
+button:focus-visible,a:focus-visible{outline:3px solid #59C8FF;outline-offset:2px}
+@media(max-width:600px){.jump{display:none}.top{position:static}}
+.rf{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rf[hidden]{display:none}
+.rf button{font:inherit;font-weight:800;font-size:15px;min-height:40px;padding:0 16px;border:2px solid #59C8FF;background:#59C8FF;color:#022E67;cursor:pointer}
+.rf button:disabled{opacity:.6;cursor:default}
+#rfMsg{font-size:14px;color:#D6EBFF;flex-basis:100%;text-align:right}
+@media(max-width:600px){#rfMsg{text-align:left}}
+</style>
+<header class="top">
+  <div class="brand">
+    <div class="logos"><img src="wfmy.webp" alt="News 2 WFMY"><img src="wi.webp" alt="Weather Impact"></div>
+    <h1>WFMY Weather Impact Model Center</h1>
+    <div class="upd" id="upd">Loading model data…</div>
+    <div class="rf" id="rf" hidden><button type="button" id="rfBtn">Refresh now</button><span id="rfMsg" role="status" aria-live="polite"></span></div>
+  </div>
+  <nav class="cities" id="cities" aria-label="City"></nav>
+  <div class="period"><span class="plab"><b id="perN">7</b> <span id="perW">days</span></span><div class="dual"><i></i><b id="perFill"></b><input type="range" id="perA" min="0" max="14" step="1" value="0" aria-label="First day"><input type="range" id="perB" min="0" max="14" step="1" value="6" aria-label="Last day"></div><span id="perDates"></span><span class="pre" id="perPre" role="group" aria-label="Quick picks"><button type="button" data-v="3">3 days</button><button type="button" data-v="7">7 days</button><button type="button" data-v="15">15 days</button></span></div>
+  <nav class="jump" aria-label="Sections"><a href="#odds">Odds</a><a href="#spread">Spread</a><a href="#plumes">Plumes</a><a href="#wind">Wind</a><a href="#clouds">Clouds</a><a href="#snowgrid">Member grid</a><a href="#det">Deterministic</a><a href="#daily">Day by day</a><a href="#climo">Climatology</a><a href="#graphics">Graphics</a><a href="#sources">Sources</a></nav>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:22px max(4vw,16px) 60px;display:grid;gap:22px}
+.card{background:var(--card);padding:20px clamp(14px,2.4vw,28px) 22px;border-top:6px solid var(--navy)}
+:root[data-theme=dark] .card{border-top-color:#59C8FF}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .card{border-top-color:#59C8FF}}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:22px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 7px;text-align:right;white-space:nowrap;border-bottom:2px solid var(--line)}
+th{font-weight:800;font-size:14px;color:var(--sub);border-bottom-width:3px}
+th:first-child,td:first-child{text-align:left}
+td:first-child{font-weight:800}
+td.p{font-weight:800}
+.big td{font-size:19px}
+tr.blend td{font-weight:800;border-bottom:3px solid var(--ink)}tr.blend td:first-child{letter-spacing:.02em}
+tr.detrow td{color:var(--ink);font-size:17px}tr.detrow.first td{border-top:3px solid var(--line)}
+tr.detrow td:first-child{color:#c8641e}.yes{color:#e0782b;font-size:20px}
+.io{display:inline-block;background:#FFD83A;color:#022E67;font-size:12px;font-weight:800;padding:0 6px;margin-left:4px;letter-spacing:0;font-style:normal;vertical-align:middle}
+#windSvg text{font-size:13px;fill:var(--ink)}
+h3.sub{font-size:18px;margin:20px 0 8px;color:var(--ink)}
+tr.norm td{color:var(--norm);font-style:italic;font-weight:600;border-top:3px dashed var(--line)}
+@media(max-width:600px){.big td{font-size:16px}}
+.dim{color:var(--sub);font-weight:600;font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.tabs button{font:inherit;font-size:15px;min-height:40px;padding:0 14px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:800}
+tr.wk td{border-top:3px solid var(--sub)}
+.miss{background:#fff3cd;color:#5c4400;padding:10px 14px;font-size:15px}
+.runs{background:var(--card);padding:14px clamp(14px,2.4vw,28px);display:grid;gap:8px;font-size:15px;border-left:6px solid #59C8FF}
+.cyc{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cyc label{font-weight:800}
+.cyc select{font:inherit;font-size:16px;min-height:42px;padding:0 10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+#cycNote{color:#c8641e;font-size:14px}
+.runrow{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 14px;align-items:baseline}@media(max-width:600px){.runrow{grid-template-columns:1fr}}
+.runrow b{min-width:8.5em}
+.runrow span{display:flex;flex-wrap:wrap;gap:4px 16px}
+.runrow i{font-style:normal;color:var(--sub)}
+.key[hidden]{display:none}
+.palpick{display:flex;align-items:center;gap:8px;font-weight:800}.palpick select{font:inherit;font-size:15px;min-height:40px;padding:0 8px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.hguide{position:absolute;top:10px;bottom:28px;width:0;border-left:1.5px solid var(--ink);opacity:.55;pointer-events:none}
+.htip{position:absolute;top:8px;background:var(--card);color:var(--ink);border:2px solid var(--ink);padding:8px 10px;font-size:13px;line-height:1.5;pointer-events:none;box-shadow:0 6px 18px rgba(0,20,60,.18);min-width:210px;z-index:2}
+.htip b{display:block;font-size:14px;margin-bottom:2px}
+.htip div{display:flex;align-items:center;gap:6px;white-space:nowrap}.htip div span{margin-left:auto;padding-left:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.htip i{display:inline-block;width:10px;height:10px;flex:none}
+.hguide[hidden],.htip[hidden]{display:none}
+#tempSvg,#rainSvg,#snowSvg{touch-action:pan-y;cursor:crosshair}
+.three{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.three .fig{height:380px!important}@media(max-width:600px){.three .fig{height:300px!important}}
+.zoom{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin:0 0 14px;font-size:15px}
+.zoom label{display:flex;align-items:center;gap:10px;font-weight:800}
+.zoom input{width:min(240px,55vw);height:32px;accent-color:#285DA3}
+#zLabel{color:var(--sub);font-size:14px}
+.gctl{display:flex;flex-wrap:wrap;gap:10px 16px;margin:0 0 10px}.gctl label{display:grid;gap:4px;font-weight:800;font-size:14px}.gctl .wide{flex:1 1 240px}
+.gctl select,.gctl input{font:inherit;font-weight:600;font-size:16px;min-height:44px;padding:0 10px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:100%}.gctl input::placeholder{color:var(--sub);opacity:1}
+.gfigs{display:grid;gap:20px;align-items:start}.gfigs figure{margin:0}.gfigs img{display:block;width:100%;height:auto;background:var(--navy)}.g-tv{grid-column:1/-1}
+.gfigs figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-height:48px;font-size:15px;font-weight:800}.gfigs button{font:inherit;font-weight:800;min-height:44px;padding:0 16px;border:0;background:var(--navy);color:#fff;cursor:pointer}.gfigs button[hidden]{display:none}.gfigs button:disabled{opacity:.6}.gbtns{display:flex;gap:8px}
+:root[data-theme=dark] .gfigs button{background:#59C8FF;color:#022E67}
+.gfigs{grid-template-columns:minmax(0,64fr) minmax(0,45fr)}.g-feed{grid-column:1/2}.g-story{grid-column:2/3}
+@media(max-width:600px){.gfigs{grid-template-columns:minmax(0,1fr)}.gfigs figure{grid-column:1}}
+.savebtn{font:inherit;font-weight:800;font-size:15px;min-height:44px;padding:0 16px;border:0;background:#59C8FF;color:#022E67;cursor:pointer}.savebtn:disabled{opacity:.6}
+#sgPrev[hidden]{display:none}#sgAcc button[hidden]{display:none}
+.fig{position:relative;width:100%}
+#windFig{height:320px}
+#clFig{height:300px}#clSvg text{fill:var(--ink)}#clKey{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--sub);margin:8px 0 0}#clKey i{width:200px;height:14px;background:linear-gradient(90deg,#DCEEFF,#3D4E68)}
+/* big screens: use the whole window and grow the charts with it */
+@media(min-width:1300px){main{max-width:none;padding-inline:clamp(24px,2.5vw,56px)}.three .fig{height:clamp(380px,27vw,640px)!important}#windFig{height:clamp(320px,24vw,580px)}}
+details.card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;min-height:44px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"Show";margin-left:auto;font-size:14px;color:var(--sub);border:2px solid var(--line);padding:6px 14px}
+details.card[open]>summary::after{content:"Hide"}
+details.card>summary h2{margin:0}
+details.card[open]>summary{margin-bottom:8px}
+.fig>svg{display:block;width:100%;height:100%}
+.fig text{font-family:WIPN,system-ui,sans-serif}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--sub);margin:8px 0 0}
+.key i{display:inline-block;width:18px;height:10px;margin-right:6px;vertical-align:middle}
+</style>
+<main id="main">
+  <div class="miss" id="miss" hidden></div>
+  <section class="runs" aria-label="Model runs">
+    <div class="cyc"><label for="cycle">Cycle</label><select id="cycle"><option value="">Latest</option></select><span id="cycNote"></span></div>
+    <div class="runrow"><b>Ensembles</b><span id="runsEns"></span></div>
+    <div class="runrow"><b>Deterministic</b><span id="runsDet"></span></div>
+  </section>
+
+  <div class="two" id="odds">
+    <section class="card"><h2>Snow odds</h2><p class="note">Chance of at least this much snow over the period, by share of ensemble members. BLEND averages the ensembles with equal weight, so each counts the same whatever its member count. ENS rows are ensembles. The Euro, GFS, Canadian and NBM run rows are single runs (the Canadian reaches about 10 days and the NBM about 11; NBM is NOAA's National Blend of Models), with each run's total, with a check for every amount it reaches. Normal is how often it happened in the same dates, 1991–2020.</p><div class="scroll"><table class="big" id="snowOdds"></table></div></section>
+    <section class="card"><h2>Rain odds</h2><p class="note">Chance of at least this much liquid precipitation (rain plus melted snow) over the period. Normal is how often the same dates got that much, 1991–2020.</p><div class="scroll"><table class="big" id="rainOdds"></table></div></section>
+  </div>
+
+  <section class="card" id="spread"><h2>Spread of totals</h2>
+    <p class="note">Each dot is one ensemble member's total for the period. The shaded box runs from the 10th to the 90th percentile, and the bar marks the middle. The diamond is that model's deterministic run, if it reaches the end of the period; the dashed line is the 1991–2020 middle for these dates, and the gray row shows each of those 30 years. BLEND pools all the ensembles' members, colored by model, with each ensemble weighted equally.</p>
+    <div class="tabs" id="spreadTabs" role="group" aria-label="Variable"><button type="button" data-v="rain" aria-pressed="true">Rain</button><button type="button" data-v="snow" aria-pressed="false">Snow</button></div>
+    <div class="fig" id="spreadFig" style="height:360px"><svg id="spreadSvg" role="img" aria-label="Spread of member totals by model"></svg></div>
+  </section>
+
+  <section class="card" id="plumes"><h2>Plumes</h2>
+    <p class="note">Ensembles: the thick dark line is the ensemble mean (on BLEND, the ensembles' means averaged equally) and every thin line is one member, plotted day by day with no smoothing: each member's daily high and low, and its rain and snow, either as a running total or as 48-hour totals (that day plus the day before). The orange line is the deterministic run; on the temperature plume, the dashed line is the 1991–2020 normal. Use Days shown to zoom in and Slide to move along the 15 days; the scale refits to what's on screen. Hover (or touch and drag) on a chart to read the numbers for a day.</p>
+    <div class="tabs" id="plumeTabs" role="group" aria-label="Model"></div>
+    <div class="zoom">
+      <label>Days shown <input type="range" id="zLen" min="2" max="15" step="1" value="15"></label>
+      <label>Slide <input type="range" id="zStart" min="0" max="0" step="1" value="0"></label>
+      <span id="zLabel"></span>
+      <div class="tabs" id="accTabs" role="group" aria-label="Rain and snow totals" style="margin:0"><button type="button" data-v="run" aria-pressed="true">Running total</button><button type="button" data-v="48" aria-pressed="false">48-hour</button></div>
+    </div>
+    <div class="three">
+      <div><h3 style="margin:0 0 6px;font-size:18px">Highs and lows</h3><div class="fig" style="height:320px"><svg id="tempSvg" role="img" aria-label="Temperature plume"></svg></div></div>
+      <div><h3 style="margin:0 0 6px;font-size:18px" id="rainTitle">Running rain total</h3><div class="fig" style="height:320px"><svg id="rainSvg" role="img" aria-label="Cumulative rain plume"></svg></div></div>
+      <div><h3 style="margin:0 0 6px;font-size:18px" id="snowTitle">Running snow total</h3><div class="fig" style="height:320px"><svg id="snowSvg" role="img" aria-label="Cumulative snow plume"></svg></div></div>
+    </div>
+    <div class="key" id="memKey"><span><i style="background:#c8463c;height:2px"></i>Member highs</span><span><i style="background:#285DA3;height:2px"></i>Member lows / rain totals</span><span><i style="background:#5b6fd6;height:2px"></i>Member snow totals</span><span><i style="background:#e0782b;height:3px"></i>Deterministic run</span><span><i style="border-top:3px dashed var(--norm);height:0"></i>Normal</span><span><i style="background:var(--ink);height:4px"></i>Ensemble mean</span></div>
+    <div class="key" id="blendKey" hidden><span><i style="background:#285DA3;height:3px"></i>EURO ENS</span><span><i style="background:#1f9e89;height:3px"></i>EURO AI ENS</span><span><i style="background:#8e5cc4;height:3px"></i>GFS ENS</span><span><i style="background:#c8463c;height:3px"></i>CANADIAN ENS</span><span><i style="background:var(--ink);height:4px"></i>Mean of all ensembles</span></div>
+    <p class="note" id="plumeNote" hidden></p>
+  </section>
+
+<section class="card" id="wind" hidden><h2>Wind</h2>
+    <p class="note">Chance that the biggest gust over the period reaches each speed, by share of ensemble members. 46 mph is where gusts meet the Weather Service's wind advisory level, and 58 mph is warning level. BLEND counts the Euro and GFS ensembles equally; the other ensembles have no gusts.</p>
+    <h3 class="sub">Every city</h3><div class="scroll"><table class="big" id="windTowns"></table></div>
+    <h3 class="sub" id="windEnsH">By ensemble</h3><div class="scroll"><table class="big" id="windEns"></table></div>
+    <h3 class="sub">Gusts every 6 hours</h3><p class="note" style="margin:0 0 6px">The line is the middle member of the blend and the band holds the middle 80%. Touch or hover to read a time.</p>
+    <div class="fig" id="windFig"><svg id="windSvg" role="img" aria-label="Wind gusts every 6 hours" style="width:100%;height:100%;display:block;touch-action:pan-y"></svg></div><p class="note" id="windRead" style="margin-top:6px"></p>
+    <h3 class="sub">Day by day</h3><div class="scroll"><table id="windDaily"></table></div>
+  </section>
+
+<section class="card" id="clouds" hidden><h2>Cloud cover</h2>
+    <p class="note">How much of the sky is covered by low, mid and high clouds, every 6 hours. Ensemble numbers are the average of the members; BLEND counts the Euro, Euro AI and GFS ensembles equally. Layers overlap, so they don't add up to the total. The Canadian and Google models have no cloud layers here.</p>
+    <div class="tabs" id="clTabs" role="group" aria-label="Model"></div>
+    <div class="fig" id="clFig"><svg id="clSvg" role="img" aria-label="Low, mid and high cloud cover every 6 hours" style="width:100%;height:100%;display:block;touch-action:pan-y"></svg></div>
+    <div id="clKey"><span>Clear</span><i></i><span>Overcast</span></div>
+    <p class="note" id="clRead" style="margin-top:8px;color:var(--ink);font-weight:800"></p>
+    <h3 class="sub" id="clDayH">Daytime clouds</h3><p class="note" style="margin:0 0 6px">Average from 7 AM to 7 PM EST. Odds of mostly cloudy are the share of ensemble members with at least 70% of the sky covered.</p><div class="scroll"><table id="clDaily"></table></div>
+    <h3 class="sub">Compare models</h3><p class="note" style="margin:0 0 6px">Daytime average, 7 AM to 7 PM EST. The NWS forecast gives total sky cover only.</p>
+    <div class="tabs" id="clLay" role="group" aria-label="Cloud layer"><button type="button" data-v="lo" aria-pressed="true">Low</button><button type="button" data-v="md" aria-pressed="false">Mid</button><button type="button" data-v="hi" aria-pressed="false">High</button><button type="button" data-v="tt" aria-pressed="false">Total</button></div>
+    <div class="scroll"><table id="clCmp"></table></div>
+  </section>
+
+  <section class="card" id="snowgrid"><h2>Member grid: snow, precip and temperature</h2>
+    <p class="note">For detailed analysis: one row per ensemble member, with its snowfall or precipitation written in each cell, for the days you pick. Use Days shown to zoom in and Slide to move along the 15 days; a running total starts at the first day shown. All precip is liquid: rain plus melted snow. The 24-hour and 48-hour views are the amounts in the 24 or 48 hours ending at that time. Below the members: the ensemble mean, the model's single (deterministic) run, and the share of members reaching two amounts. ALL ENS stacks every member of every ensemble, with each ensemble's mean below; its mean and odds count each ensemble equally. Biggest first there lists the top 50 members with their numbers. Greensboro has 6-hour steps; the other towns have daily steps. Snow here uses a 10:1 ratio; the other snow numbers on this page use about 7:1, so they run about 30% lower. Temp shows each member's daily max or min temperature (days run 1 AM to 1 AM), with the share of members at or below 32° and 20° underneath.</p>
+    <div class="tabs" id="sgTabs" role="group" aria-label="Model"></div>
+    <div class="zoom"><div class="tabs" id="sgVar" role="group" aria-label="Variable" style="margin:0"><button type="button" data-v="snow" aria-pressed="true">Snow</button><button type="button" data-v="rain" aria-pressed="false">All precip</button><button type="button" data-v="temp" aria-pressed="false">Temp</button></div>
+      <div class="tabs" id="sgAcc" role="group" aria-label="Totals" style="margin:0"><button type="button" data-v="run" aria-pressed="true">Running total</button><button type="button" data-v="24" aria-pressed="false">24-hour</button><button type="button" data-v="48" aria-pressed="false">48-hour</button></div>
+      <div class="tabs" id="sgSort" role="group" aria-label="Sort" style="margin:0"><button type="button" data-v="member" aria-pressed="true">By member</button><button type="button" data-v="total" aria-pressed="false">Biggest first</button></div>
+      <button type="button" id="sgSave" class="savebtn">Download image</button><button type="button" id="sgCopy" class="savebtn">Copy image</button></div>
+    <div class="zoom"><label>Days shown <input type="range" id="sgLen" min="1" max="15" step="1" value="15"></label><label>Slide <input type="range" id="sgStart" min="0" max="0" step="1" value="0" disabled></label><span id="sgSpan" style="color:var(--sub);font-size:14px"></span></div>
+    <p class="note" id="sgMsg" role="status" aria-live="polite" style="margin:0"></p>
+    <figure id="sgPrev" hidden style="margin:10px 0 16px"><img id="sgPic" alt="" style="display:block;width:100%;max-width:760px;height:auto;border:2px solid var(--line)"><button type="button" id="sgHide" class="savebtn" style="margin-top:8px">Hide picture</button></figure>
+    <p class="note" id="sgInfo" style="color:var(--ink)"></p>
+    <div class="scroll"><div class="fig" id="sgFig" style="min-width:820px"><svg id="sgSvg" role="img" aria-label="Snowfall or precipitation by ensemble member over 15 days"></svg></div></div>
+  </section>
+
+  <section class="card" id="det"><h2>Deterministic runs</h2>
+    <p class="note">Deterministic runs only: the single high-resolution run of each model, not the ensembles. Totals cover the period, or as far as each model reaches: the NWS forecast, Canadian and NBM stop short of 15 days. NWS is the Weather Service's own forecast for that spot; NWS and NBM use their own snow amounts, and NBM days run 7 AM to 7 AM. Single Euro is the Euro ensemble's control run. NBM is NOAA's National Blend of Models: a calibrated blend of many models, not a single model run.</p>
+    <div class="scroll"><table class="big" id="detTot"></table></div>
+    <div class="tabs" id="detTabs" role="group" aria-label="Variable" style="margin-top:18px"><button type="button" data-v="rain" aria-pressed="true">Rain and snow</button><button type="button" data-v="temp" aria-pressed="false">Highs and lows</button></div>
+    <div class="scroll"><table id="detDaily"></table></div>
+  </section>
+
+  <details class="card" id="daily"><summary><h2>Day by day</h2></summary><p class="note">Chance is the share of members with 0.1" or more that day. Avg is the ensemble mean; most is the single biggest member. Temps are the middle member with the 10th–90th percentile range. Normal is the 1991–2020 daily normal.</p>
+    <div class="tabs" id="tabs" role="group" aria-label="Model"></div>
+    <div class="scroll"><table id="dailyT"></table></div></details>
+
+
+  <details class="card" id="climo"><summary><h2>Climatology for these dates</h2></summary><p class="note" id="climoNote"></p>
+    <div class="scroll"><table class="big" id="climoT"></table></div></details>
+
+  <section class="card" id="graphics"><h2>Graphics</h2>
+    <p class="note">Built from the cycle and city picked above. Snow and rain odds show the four main ensembles. Boom or bust blends every ensemble equally: bust is the 10th percentile, most likely is the middle, boom is the 90th. The rain headline covers the middle half of those runs. Wind gusts shows the chance that the period's biggest gust reaches each speed, from the Euro and GFS ensembles counted equally; 46 mph is wind advisory level. Snow amounts are the models' own totals. Temperatures average the ensembles equally and stop where fewer than three reach; shading on the trend is the middle 80% of runs.</p>
+    <div class="tabs" id="gTabs" role="group" aria-label="Graphic"><button type="button" data-v="snow" aria-pressed="true">Snow odds</button><button type="button" data-v="bb" aria-pressed="false">Snow boom or bust</button><button type="button" data-v="rain" aria-pressed="false">Rain odds</button><button type="button" data-v="rbb" aria-pressed="false">Rain boom or bust</button><button type="button" data-v="wind" aria-pressed="false">Wind gusts</button><button type="button" data-v="trend" aria-pressed="false">Temp trend</button><button type="button" data-v="ext" aria-pressed="false">Warmest and coldest</button></div>
+    <div class="gctl"><label>From <select id="gFrom"></select></label><label>Through <select id="gTo"></select></label><label class="wide">Headline <input type="text" id="gL1" maxlength="44" autocomplete="off"></label><label class="wide">Second line <input type="text" id="gL2" maxlength="60" autocomplete="off"></label></div>
+    <p class="note">Headlines write themselves. Type over one to change it, or clear it to go back. Use Copy to paste a graphic somewhere else, or Save PNG to keep the file. You can also right-click a picture, or press and hold it on a phone.</p>
+    <div class="gfigs" id="gFigs"></div><p class="note" id="gMsg" role="status" aria-live="polite"></p>
+  </section>
+
+<section class="card" id="sources"><h2>Sources</h2>
+  <p class="note">Model data comes straight from the agencies that run the models: NOAA (GEFS, GFS, NBM, National Weather Service), ECMWF open data (ENS, AIFS; CC BY 4.0) and Environment and Climate Change Canada (GEPS, GDPS). NOAA and ECMWF grids are read through dynamical.org's open copies (CC BY 4.0), and NBM text through the Iowa Environmental Mesonet. Values here are modified from the originals: interpolated to each town from the four nearest grid points and added into days.</p>
+  <p class="note">Model days run 1 AM to 1 AM Eastern Standard Time; NBM precipitation and snow run 7 AM to 7 AM. Euro and Euro AI highs and lows come from readings every 3 to 6 hours, so they can miss the true peak by a degree or two. Single Euro is the ensemble's control run. Model snow is liquid snowfall at 10:1: the Canadian models give their own snow liquid, the GFS and GEFS their frozen share of precipitation, the Euro its precipitation type, and the Euro AI from its temperatures at the ground and aloft. NWS and NBM use their own snow amounts. Euro gusts are the peak since the last reading, while GFS gusts are the gust at that hour, so the two do not match exactly. Cloud cover is a 6-hour average: the GFS and GEFS give one directly, while the Euro and Euro AI values average the start and end of each 6 hours. The Euro ensemble and GEFS use their newest complete run: the Euro's 00Z or 12Z, and the GEFS's 00Z, 06Z, 12Z or 18Z. Runs after 00Z come from dynamical.org's virtual copies of the same agency files; there, Euro highs and lows use its 3- and 6-hour maximum and minimum temperatures, and GEFS amounts use 6-hour steps, with 0.5° data beyond 10 days.</p>
+  <p class="note">These grids are coarse and can miss hill and shoreline differences.</p>
+  <p class="note">Climatology: NOAA 1991–2020 daily normals and station history through ACIS, the Regional Climate Centers' system. This is model guidance, not a forecast. Refreshed after the overnight and midday runs, about 4 AM, 11 AM and 5 PM. <a href="https://github.com/TimBuckleyWX/weather-graphics/actions/workflows/site.yml">Refresh on GitHub</a> (repo owner only).</p>
+  </section>
+</main>
+
+<script src="graphics.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shade=p=>p==null?'':`style="background:rgba(var(--hi),${(Math.min(p,100)/100*0.85).toFixed(2)})"`;
+const inch=v=>v==null?'–':(v===0?'0':v<0.05?'T':v.toFixed(v>=10?0:(v<1?2:1)))+'"';
+const fmtTh=t=>(t<1?String(t).replace(/^0/,''):t)+'"+';
+const day=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const dname=s=>day(s).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+const dshort=s=>day(s).toLocaleDateString('en-US',{month:'numeric',day:'numeric'});
+const DET='#e0782b';
+/* display names; the data keeps its own keys */
+const nm=m=>m==='WEATHERNEXT'?'GOOGLE WEATHERNEXT':m;
+const INT=m=>(D&&D.internal||[]).includes(m);
+const EN=m=>esc(nm(m))+' ENS'+(INT(m)?' <span class="io">Internal only</span>':'');
+const MCOL={'EURO':'#285DA3','EURO AI':'#1f9e89','GFS':'#8e5cc4','CANADIAN':'#c8463c','WEATHERNEXT':'#d99a00'};
+const BLEND='BLEND';
+/* equal weight per ensemble: each model's members share 1/(number of models) */
+const avgOf=a=>{const v=a.filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+function wq(pairs,p){const s=pairs.filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]);const tot=s.reduce((t,x)=>t+x[1],0);let c=0;for(const [v,w] of s){c+=w;if(c>=p*tot-1e-12)return v}return s.length?s[s.length-1][0]:null}
+function blendDay(i){
+  const ms=bens(),ds=ms.map(m=>C().models[m].days[i]).filter(Boolean);if(!ds.length)return null;
+  const r=k=>avgOf(ds.map(d=>d[k]));
+  if(r('hi_mid')==null)return {date:ds[0].date,p_rain:Math.round(r('p_rain')),rain_mean:r('rain_mean'),rain_max:Math.max(...ds.map(d=>d.rain_max??0)),
+    p_snow:Math.round(r('p_snow')??0),snow_mean:r('snow_mean'),snow_max:Math.max(...ds.map(d=>d.snow_max??0))};
+  return {date:ds[0].date,p_rain:Math.round(r('p_rain')),rain_mean:r('rain_mean'),rain_max:Math.max(...ds.map(d=>d.rain_max??0)),
+    p_snow:Math.round(r('p_snow')??0),snow_mean:r('snow_mean'),snow_max:Math.max(...ds.map(d=>d.snow_max??0)),
+    hi_mid:Math.round(r('hi_mid')),hi_low:Math.min(...ds.map(d=>d.hi_low??999)),hi_high:Math.max(...ds.map(d=>d.hi_high??-999)),
+    lo_mid:Math.round(r('lo_mid')),lo_low:Math.min(...ds.map(d=>d.lo_low??999)),lo_high:Math.max(...ds.map(d=>d.lo_high??-999)),
+    p_lo_le32:Math.round(r('p_lo_le32')),p_hi_le32:Math.round(r('p_hi_le32'))};
+}
+let D=null,city=0,model=null,pmodel=null,spreadVar='rain',detVar='rain',N=7,S=0;
+/* every load opens on 7 days; the slider changes it for this visit only */
+try{city=Math.max(0,+localStorage.getItem('dc-city')||0)}catch(e){}
+setTimeout(()=>{zLen=Math.max(2,N)});
+const C=()=>D.cities[city];
+const ens=()=>D.models.filter(m=>C().models[m]);
+/* the blend leaves out internal-only ensembles (Google WeatherNext) */
+const bens=()=>ens().filter(m=>!INT(m));
+const sum=a=>a.reduce((s,v)=>s+(v||0),0);
+const pctOf=(vals,t)=>vals.length?Math.round(100*vals.filter(v=>v>=t-1e-9).length/vals.length):null;
+const qtl=(vals,p)=>{const s=[...vals].sort((a,b)=>a-b);return s[Math.min(s.length-1,Math.round(p*(s.length-1)))]};
+const med=v=>v.length?qtl(v,.5):null;
+/* totals for the chosen period */
+const memTot=(m,v)=>{const a=C().models[m]?.[v+'_m'];return a?a.map(r=>sum(r.slice(S,S+N))):null};
+function climoTot(v){
+  const k=C().climo;if(!k||!k.years)return null;const allow=Math.floor(N*0.15);
+  const out=k.years.map(y=>{const a=(v==='rain'?y.p:y.s).slice(S,S+N);return a.filter(x=>x==null).length<=allow?sum(a):null}).filter(x=>x!=null);
+  return out.length>=18?out:null;
+}
+const detTot=(m,v)=>{const d=C().det[m];if(!d)return null;const a=d[v].slice(S,S+N);const have=a.filter(x=>x!=null).length;return {tot:sum(a),full:have>=N,have}};
+const normSum=v=>{const nr=C().climo?.normals?.slice(S,S+N);if(!nr||!nr.length)return null;const a=nr.map(n=>v==='rain'?n.pcpn:n.snow);return a.some(x=>x==null)?null:sum(a)};
+
+/* ---------- odds ---------- */
+function oddsTable(el,v,ths){
+  const ms=ens().filter(m=>memTot(m,v)),tots=Object.fromEntries(ms.map(m=>[m,memTot(m,v)])),cl=climoTot(v);
+  const odds=(m,t)=>pctOf(tots[m],t);
+  let last=ths.length;for(let i=1;i<ths.length;i++){if(ms.every(m=>!odds(m,ths[i]))){last=i+1;break}}
+  let first=0;while(first<last-4&&ms.every(m=>odds(m,ths[first+1])>=98))first++;
+  const use=ths.slice(first,Math.min(ths.length,first+6,Math.max(last,first+4)));
+  const bms=ms.filter(m=>!INT(m)),bl=t=>bms.length?Math.round(avgOf(bms.map(m=>odds(m,t)))):null;
+  el.innerHTML=`<thead><tr><th>Model</th>${use.map(t=>`<th>${t===0.1?'Any':fmtTh(t)}</th>`).join('')}</tr></thead><tbody>`+
+   (ms.length>1?`<tr class="blend"><td>BLEND <span class="dim">${bms.length} ENS</span></td>${use.map(t=>{const p=bl(t);return `<td class="p" ${shade(p)}>${p}%</td>`}).join('')}</tr>`:'')+
+   ms.map(m=>`<tr><td>${EN(m)} <span class="dim">${C().models[m].members}</span></td>${use.map(t=>{const p=odds(m,t);return `<td class="p" ${shade(p)}>${p==null?'–':p+'%'}</td>`}).join('')}</tr>`).join('')+
+   ['NWS','EURO','GFS','CANADIAN','NBM'].filter(m=>C().det[m]).map((m,i)=>{const d=detTot(m,v);return `<tr class="detrow${i===0?' first':''}"><td>${esc(m)} <span class="dim">run</span> <span class="dim">${d.full?inch(d.tot):'–'}</span></td>${use.map(t=>`<td>${!d.full?'<span class="dim">–</span>':d.tot>=t-1e-9?'<b class="yes">✓</b>':''}</td>`).join('')}</tr>`}).join('')+
+   (cl?`<tr class="norm"><td>Normal <span class="dim">${cl.length} yrs</span></td>${use.map(t=>`<td>${pctOf(cl,t)}%</td>`).join('')}</tr>`:'')+'</tbody>';
+}
+
+/* ---------- spread chart ---------- */
+function drawSpread(){
+  const s=$('spreadSvg'),W=s.clientWidth;if(!W)return;
+  const ems=ens().filter(m=>memTot(m,spreadVar));
+  const rows=ems.map(m=>{const d=detTot(m,spreadVar);return {name:nm(m)+' ENS',vals:memTot(m,spreadVar),det:d&&d.full?d.tot:null,col:MCOL[m]}});
+  const bm=ems.filter(m=>!INT(m));if(bm.length>1){const pairs=bm.flatMap(m=>{const v=memTot(m,spreadVar);return v.map(x=>[x,1/(v.length*bm.length)])});
+    rows.unshift({name:'BLEND',vals:pairs.map(p=>p[0]),pairs,blend:true,cols:bm.flatMap(m=>memTot(m,spreadVar).map(()=>MCOL[m]))})}
+  const cl=climoTot(spreadVar);if(cl)rows.push({name:'1991–2020',vals:cl,climo:true});
+  const H=60+rows.length*62;$('spreadFig').style.height=H+'px';
+  const L=W<520?136:174,R=16,T=14,B=40;
+  const all=rows.flatMap(r=>r.vals).concat(rows.map(r=>r.det||0));
+  let mx=Math.max(spreadVar==='rain'?0.5:0.5,...all);const step=mx>12?4:mx>6?2:mx>3?1:mx>1.5?0.5:mx>0.6?0.25:0.1;mx=Math.ceil(mx/step-1e-9)*step;
+  const x=v=>L+(W-L-R)*Math.min(v,mx)/mx,rh=(H-T-B)/rows.length;
+  let g='';
+  for(let v=0;v<=mx+1e-9;v+=step){g+=`<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width="1"/><text x="${x(v)}" y="${H-B+20}" fill="var(--sub)" font-size="13" text-anchor="middle">${+v.toFixed(2)}"</text>`}
+  rows.forEach((r,i)=>{
+    const cy=T+rh*i+rh/2,col=r.climo?'var(--norm)':'var(--ink)';
+    {const w=r.name.startsWith('GOOGLE ')?['GOOGLE',r.name.slice(7)]:[r.name];w.forEach((t,q)=>{g+=`<text x="${L-12}" y="${cy+5+(w.length>1?q*17-9:0)}" fill="${col}" font-size="${W<520?13:16}" font-weight="800" text-anchor="end">${esc(t)}</text>`;})}
+    const Q=pp=>r.pairs?wq(r.pairs,pp):qtl(r.vals,pp);
+    g+=`<rect x="${x(Q(.1))}" y="${cy-15}" width="${Math.max(2,x(Q(.9))-x(Q(.1)))}" height="30" fill="${r.climo?'var(--line)':'var(--band)'}" ${r.blend?'stroke="var(--ink)" stroke-width="1.5"':''}/>`;
+    const dots=r.vals.map((v,k)=>[v,r.cols?r.cols[k]:null]).sort((a,b)=>a[0]-b[0]);
+    dots.forEach(([v,cc],k)=>{const jy=cy+((k*37)%11-5)*2.2;g+=`<circle cx="${x(v)}" cy="${jy}" r="${W<520?3:3.6}" fill="${r.climo?'var(--norm)':(cc||'#285DA3')}" fill-opacity=".75"/>`});
+    g+=`<rect x="${x(Q(.5))-2}" y="${cy-19}" width="4" height="38" fill="${col}"/>`;
+    if(r.det!=null){const dx=x(r.det);g+=`<path d="M${dx} ${cy-11}l9 11-9 11-9-11z" fill="${DET}" stroke="var(--card)" stroke-width="2"/>`}
+  });
+  if(cl){const nx=x(med(cl));g+=`<line x1="${nx}" x2="${nx}" y1="${T}" y2="${H-B}" stroke="var(--norm)" stroke-width="2.5" stroke-dasharray="6 5"/>`}
+  s.innerHTML=g;
+}
+
+/* ---------- plumes ---------- */
+function axes(W,H,L,R,T,B,y0,y1,ystep,yfmt,dates){
+  const n=Math.max(dates.length-1,1),x=i=>dates.length===1?(L+W-R)/2:L+(W-L-R)*i/n,y=v=>T+(H-T-B)*(1-(v-y0)/(y1-y0));let g='';
+  for(let v=y0;v<=y1+1e-9;v+=ystep)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" fill="var(--sub)" font-size="14" text-anchor="end">${yfmt(+v.toFixed(2))}</text>`;
+  const ev=Math.max(1,Math.ceil(dates.length/(W<520?4:8)));dates.forEach((d,i)=>{if(i%ev===0)g+=`<text x="${x(i)}" y="${H-B+18}" fill="var(--sub)" font-size="14" text-anchor="middle">${dshort(d)}</text>`});
+  return {x,y,g};
+}
+const band=(pts,x,y,a,b,fill)=>{const up=pts.map((p,i)=>p?`${x(i)},${y(p[a])}`:null).filter(Boolean),dn=pts.map((p,i)=>p?`${x(i)},${y(p[b])}`:null).filter(Boolean).reverse();return up.length>1?`<polygon points="${up.concat(dn).join(' ')}" fill="${fill}"/>`:''};
+const line=(vals,x,y,stroke,w,dash,op)=>{let d='',pen=false,pts=0;vals.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+x(i)+' '+y(v);pen=true;pts++});if(!d)return '';
+  return pts===1?`<circle cx="${d.split(' ')[0].slice(1)}" cy="${d.split(' ')[1]}" r="4" fill="${stroke}"/>`:`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" ${op?`stroke-opacity="${op}"`:''} ${dash?'stroke-dasharray="6 5"':''}/>`};
+let zLen=15,zStart=0,accMode='run';
+/* running total, or 48-hour total = that day plus the day before (blank on day 1) */
+function accFn(){return accMode==='run'?(a=>{let t=0;return a.map(v=>v==null?null:(t+=v))}):(a=>a.map((v,i)=>i===0||v==null||a[i-1]==null?null:a[i-1]+v))}
+function accTitles(){const r=accMode==='run';$('rainTitle').textContent=r?'Running rain total':'48-hour rain';$('snowTitle').textContent=r?'Running snow total':'48-hour snow'}
+function zoomUI(total){
+  zLen=Math.min(Math.max(2,zLen),total);zStart=Math.min(Math.max(0,zStart),total-zLen);
+  const zl=$('zLen'),zs=$('zStart');zl.max=total;zl.value=zLen;zs.max=Math.max(0,total-zLen);zs.value=zStart;zs.disabled=total-zLen<=0;
+  const ds=(D.dates||[]);$('zLabel').textContent=ds.length?`${dname(ds[zStart])} – ${dname(ds[Math.min(ds.length-1,zStart+zLen-1)])}`:'';
+}
+function drawPlumes(){
+  const c=C(),ms=ens();if(pmodel!==BLEND&&!ms.includes(pmodel))pmodel=ms.length>1?BLEND:ms[0];
+  $('plumeTabs').innerHTML=(ms.length>1?`<button type="button" data-m="${BLEND}" aria-pressed="${pmodel===BLEND}">BLEND</button>`:'')+ms.map(m=>`<button type="button" data-m="${esc(m)}" aria-pressed="${m===pmodel}">${EN(m)}</button>`).join('');
+  $('blendKey').hidden=pmodel!==BLEND;$('memKey').hidden=pmodel===BLEND;
+  if(pmodel===BLEND)return drawBlendPlumes(ms.filter(m=>!INT(m)));
+  const b=c.models[pmodel];if(!b)return;
+  const total=b.days.length;zoomUI(total);const s0=zStart,s1=zStart+zLen;
+  const win=a=>a?a.slice(s0,s1):[];
+  const days=b.days.slice(s0,s1),dates=days.map(d=>d.date),dt=c.det[pmodel],nr=c.climo?.normals||[];
+  const nAt=d=>nr.find(n=>n.date===d);
+  const memOK=b.hi_m&&b.lo_m;$('plumeNote').hidden=!!memOK;$('plumeNote').textContent=memOK?'':(b.days[0]?.hi_q?'This refresh has no member highs and lows, so the temperature chart shows the middle 80% and 50% of members as bands, with the middle member as the dark line.':'Ensemble highs and lows are left out to stay within the free data limit, so the temperature chart shows the deterministic run and normals only.');
+  let s=$('tempSvg'),W=s.clientWidth,H=s.clientHeight;
+  if(W){const dh=win(dt?.hi),dl=win(dt?.lo);
+    const vals=(memOK?[...b.hi_m,...b.lo_m].flatMap(win):days.flatMap(d=>[...(d.hi_q||[]),...(d.lo_q||[])])).concat(dates.flatMap(d=>[nAt(d)?.hi,nAt(d)?.lo]),dh,dl).filter(v=>v!=null);
+    const span=Math.max(...vals)-Math.min(...vals),stp=span>40?10:5;
+    const lo=Math.floor((Math.min(...vals)-1)/stp)*stp,hi=Math.ceil((Math.max(...vals)+1)/stp)*stp;
+    const A=axes(W,H,40,22,10,28,lo,hi,stp,v=>v+'°',dates);let g=A.g;
+    if(memOK){const op=Math.max(.32,Math.min(.6,14/b.hi_m.length));for(const r of b.hi_m)g+=line(win(r),A.x,A.y,'#c8463c',1.1,0,op);for(const r of b.lo_m)g+=line(win(r),A.x,A.y,'#285DA3',1.1,0,op);
+      for(const mm of [meanArr(b.hi_m.map(win)),meanArr(b.lo_m.map(win))])g+=line(mm,A.x,A.y,'var(--card)',6)+line(mm,A.x,A.y,'var(--ink)',3.2)}
+    else for(const k of['hi_q','lo_q']){const p=days.map(d=>d[k]);g+=band(p,A.x,A.y,0,4,'var(--band)')+band(p,A.x,A.y,1,3,'var(--band2)')+line(p.map(q=>q&&q[2]),A.x,A.y,'var(--ink)',2.5)}
+    g+=line(dates.map(d=>nAt(d)?.hi),A.x,A.y,'var(--norm)',2,1)+line(dates.map(d=>nAt(d)?.lo),A.x,A.y,'var(--norm)',2,1);
+    if(dt)g+=line(dh,A.x,A.y,DET,2.8)+line(dl,A.x,A.y,DET,2.8);
+    if(32>lo&&32<hi)g+=`<line x1="40" x2="${W-22}" y1="${A.y(32)}" y2="${A.y(32)}" stroke="#59C8FF" stroke-width="1.5"/><text x="${W-24}" y="${A.y(32)-5}" fill="#3aa7de" font-size="14" text-anchor="end">32°</text>`;
+    s.innerHTML=g;
+    const hiA=memOK?b.hi_m.map(win):null,loA=memOK?b.lo_m.map(win):null,mh=memOK?meanArr(hiA):null,ml=memOK?meanArr(loA):null;
+    s.__hov={x:A.x,n:dates.length,dates,rows:i=>{const d=days[i]||{},n=nAt(dates[i]),sh=memOK?colStat(hiA,i):null,sl=memOK?colStat(loA,i):null;return [
+      memOK?['Mean high / low',`${fDeg(mh[i])} / ${fDeg(ml[i])}`,'var(--ink)']:['Middle high / low',`${fDeg(d.hi_mid)} / ${fDeg(d.lo_mid)}`,'var(--ink)'],
+      dt?['Deterministic',`${fDeg(dh[i])} / ${fDeg(dl[i])}`,DET]:null,
+      memOK?['Highs, low–high',`${fDeg(sh?.min)} – ${fDeg(sh?.max)}`,'#c8463c']:['Highs 10–90%',`${fDeg(d.hi_low)} – ${fDeg(d.hi_high)}`,'#c8463c'],
+      memOK?['Lows, low–high',`${fDeg(sl?.min)} – ${fDeg(sl?.max)}`,'#285DA3']:['Lows 10–90%',`${fDeg(d.lo_low)} – ${fDeg(d.lo_high)}`,'#285DA3'],
+      ['Normal',n?`${fDeg(n.hi)} / ${fDeg(n.lo)}`:'–','var(--norm)']]}}}
+  $('rainSvg').__dates=$('snowSvg').__dates=dates;
+  const cum=accFn();
+  const ncum=k=>{let t=0;return win(b.days.map(d=>{const n=nAt(d.date);if(!n||n[k]==null)return null;t+=n[k];return t}))};
+  const op=Math.max(.32,Math.min(.6,14/Math.max((b.rain_m||[]).length,1)));
+  for(const [id,key,nk,col,dk] of [['rainSvg','rain_m','pcpn','#285DA3','rain'],['snowSvg','snow_m','snow','#5b6fd6','snow']]){
+    const mem=(b[key]||[]).map(r=>win(cum(r)));
+    cumChart($(id),mem.map(r=>[r,col,op]),ncum(nk),dt?win(cum(dt[dk])):[],meanArr(mem));
+  }
+}
+
+/* running-total chart: each series is [values, colour, opacity]; normal dashed; deterministic orange */
+/* hover: each plume svg gets __hov = {x, n, dates, rows(i) -> [[label, value, colour]]} */
+const colStat=(arrs,i)=>{const v=arrs.map(a=>a[i]).filter(x=>x!=null).sort((a,b)=>a-b);return v.length?{min:v[0],max:v[v.length-1],p10:qtl(v,.1),p90:qtl(v,.9)}:null};
+const fIn=v=>v==null?'–':v.toFixed(2)+'"',fDeg=v=>v==null?'–':Math.round(v)+'°';
+function hoverMove(svg,ev){
+  const h=svg.__hov,fig=svg.parentElement;if(!h||!h.n)return;
+  const r=svg.getBoundingClientRect(),px=ev.clientX-r.left;let i=0,best=1e9;
+  for(let k=0;k<h.n;k++){const d=Math.abs(h.x(k)-px);if(d<best){best=d;i=k}}
+  let gl=fig.querySelector('.hguide'),tp=fig.querySelector('.htip');
+  if(!gl){gl=document.createElement('div');gl.className='hguide';fig.appendChild(gl);tp=document.createElement('div');tp.className='htip';fig.appendChild(tp)}
+  const gx=h.x(i);gl.style.left=gx+'px';gl.hidden=false;
+  tp.innerHTML=`<b>${h.acc48&&i>0?esc('48 hr ending '+dname(h.dates[i])):esc(dname(h.dates[i]))}</b>`+h.rows(i).filter(x=>x).map(([l,v,c])=>`<div><i style="background:${c}"></i>${esc(l)}<span>${esc(v)}</span></div>`).join('');
+  tp.hidden=false;const tw=tp.offsetWidth;tp.style.left=(gx+14+tw>r.width?Math.max(0,gx-14-tw):gx+14)+'px';
+}
+function hoverHide(svg){const f=svg.parentElement;f.querySelectorAll('.hguide,.htip').forEach(e=>e.hidden=true)}
+const meanArr=arrs=>{if(!arrs.length)return [];const n=Math.max(...arrs.map(a=>a.length));return Array.from({length:n},(_,i)=>{const v=arrs.map(a=>a[i]).filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null})};
+function cumChart(svg,series,nc,dcum,mean,extras){
+  nc=[]; // normals are shown on the temperature plume only
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const vals=series.flatMap(x=>x[0]).concat(nc,dcum,mean||[]).filter(v=>v!=null);if(!vals.length){svg.innerHTML='';return}
+  let y0=Math.max(0,Math.min(...vals)),y1=Math.max(0.25,...vals);if(accMode==='48')y0=0;const r=y1-y0,st=r>12?4:r>6?2:r>4?1:r>2?0.5:r>0.8?0.25:0.1;
+  y0=Math.floor(y0/st+1e-9)*st;y1=Math.ceil(y1/st-1e-9)*st;if(y1<=y0)y1=y0+st;
+  const dates=(svg.__dates||[]);
+  const A=axes(W,H,48,22,10,28,y0,y1,st,v=>v+'"',dates);let g=A.g;
+  for(const [v,col,op] of series)g+=line(v,A.x,A.y,col,1.1,0,op);
+  g+=line(nc,A.x,A.y,'var(--norm)',2,1)+(mean?line(mean,A.x,A.y,'var(--card)',6)+line(mean,A.x,A.y,'var(--ink)',3.2):'')+line(dcum,A.x,A.y,DET,2.8);
+  svg.innerHTML=g;
+  const arrs=series.map(x=>x[0]);
+  svg.__hov={x:A.x,n:dates.length,dates,acc48:accMode==='48',rows:i=>{const st=colStat(arrs,i);return [
+    mean?['Ensemble mean',fIn(mean[i]),'var(--ink)']:null,
+    ...(extras||[]).map(([l,a,c])=>[l+' mean',fIn(a[i]),c]),
+    dcum&&dcum.length?['Deterministic',fIn(dcum[i]),DET]:null,
+    st?['Members 10–90%',`${fIn(st.p10)} – ${fIn(st.p90)}`,'var(--band2)']:null,
+    st?['Members low–high',`${fIn(st.min)} – ${fIn(st.max)}`,'var(--band)']:null,
+    ]}};
+}
+function drawBlendPlumes(ms){
+  const c=C(),b0=c.models[ms[0]],total=b0.days.length;zoomUI(total);const s0=zStart,s1=zStart+zLen,win=a=>a?a.slice(s0,s1):[];
+  const dates=b0.days.slice(s0,s1).map(d=>d.date),nr=c.climo?.normals||[],nAt=d=>nr.find(n=>n.date===d);
+  const memOK=ms.every(m=>c.models[m].hi_m&&c.models[m].lo_m);
+  $('plumeNote').hidden=memOK;$('plumeNote').textContent=memOK?'':(b0.days[0]?.hi_mid!=null?'This refresh has no member highs and lows, so the blend temperature chart shows each ensemble\'s middle member, and the dark line averages those.':'Ensemble highs and lows are left out to stay within the free data limit, so the blend temperature chart shows normals only. Pick one model to see its deterministic run.');
+  let s=$('tempSvg'),W=s.clientWidth,H=s.clientHeight;
+  if(W){const series=[];
+    for(const m of ms){const b=c.models[m];
+      if(memOK){for(const r of b.hi_m)series.push([win(r),MCOL[m],1]);for(const r of b.lo_m)series.push([win(r),MCOL[m],1])}
+      else{series.push([win(b.days.map(d=>d.hi_mid)),MCOL[m],2.5]);series.push([win(b.days.map(d=>d.lo_mid)),MCOL[m],2.5])}}
+    const vals=series.flatMap(x=>x[0]).concat(dates.flatMap(d=>[nAt(d)?.hi,nAt(d)?.lo])).filter(v=>v!=null);
+    const span=Math.max(...vals)-Math.min(...vals),stp=span>40?10:5,lo=Math.floor((Math.min(...vals)-1)/stp)*stp,hi=Math.ceil((Math.max(...vals)+1)/stp)*stp;
+    const A=axes(W,H,40,22,10,28,lo,hi,stp,v=>v+'°',dates);let g=A.g;
+    for(const [v,col,w] of series)g+=line(v,A.x,A.y,col,w===1?1:w,0,w===1?.35:1);
+    if(memOK){for(const k of ['hi_m','lo_m']){const mm=meanArr(ms.map(m=>meanArr(c.models[m][k].map(win))));g+=line(mm,A.x,A.y,'var(--card)',6)+line(mm,A.x,A.y,'var(--ink)',3.2)}}
+    else{for(const k of ['hi_mid','lo_mid']){const mm=meanArr(ms.map(m=>win(c.models[m].days.map(d=>d[k]))));g+=line(mm,A.x,A.y,'var(--card)',6)+line(mm,A.x,A.y,'var(--ink)',3.2)}}
+    g+=line(dates.map(d=>nAt(d)?.hi),A.x,A.y,'var(--norm)',2,1)+line(dates.map(d=>nAt(d)?.lo),A.x,A.y,'var(--norm)',2,1);
+    if(32>lo&&32<hi)g+=`<line x1="40" x2="${W-22}" y1="${A.y(32)}" y2="${A.y(32)}" stroke="#59C8FF" stroke-width="1.5"/>`;
+    s.innerHTML=g;
+    const per=ms.map(m=>{const b=c.models[m];return [m,memOK?meanArr(b.hi_m.map(win)):win(b.days.map(d=>d.hi_mid)),memOK?meanArr(b.lo_m.map(win)):win(b.days.map(d=>d.lo_mid))]});
+    const ah=meanArr(per.map(x=>x[1])),al=meanArr(per.map(x=>x[2]));
+    s.__hov={x:A.x,n:dates.length,dates,rows:i=>{const n=nAt(dates[i]);return [
+      [memOK?'Mean of all ensembles':'Average of middles',`${fDeg(ah[i])} / ${fDeg(al[i])}`,'var(--ink)'],
+      ...per.map(([m,h,l])=>[nm(m)+' ENS',`${fDeg(h[i])} / ${fDeg(l[i])}`,MCOL[m]]),
+      ['Normal',n?`${fDeg(n.hi)} / ${fDeg(n.lo)}`:'–','var(--norm)']]}}}
+  $('rainSvg').__dates=$('snowSvg').__dates=dates;
+  const cum=accFn();
+  const ncum=k=>{let t=0;return win(b0.days.map(d=>{const n=nAt(d.date);if(!n||n[k]==null)return null;t+=n[k];return t}))};
+  for(const [id,key,nk] of [['rainSvg','rain_m','pcpn'],['snowSvg','snow_m','snow']])
+  {const per=ms.map(m=>[nm(m)+' ENS',meanArr((c.models[m][key]||[]).map(r=>win(cum(r)))),MCOL[m]]);
+    cumChart($(id),ms.flatMap(m=>(c.models[m][key]||[]).map(r=>[win(cum(r)),MCOL[m],.35])),ncum(nk),[],meanArr(per.map(x=>x[1])),per)}
+}
+
+/* ---------- member grid: snow at 10:1, or all precip as liquid ---------- */
+let sgLen=15,sgStart=0,sgVar='snow',sgModel=null,sgAcc='run',sgSort='member';
+/* the station's own winter colors and steps */
+const SG_TH=[.05,.5,.95,2,3,4,5,6,8,10,12,15,18,24];
+const SG_COL=['#d3ddec','#c0cee3','#abbcd9','#95a8cb','#778bbd','#596bad','#454e99','#45398c','#582c87','#7d2d9c','#a62eab','#d0299f','#ec36a9','#ff4fc0'];
+const SG_RTH=[0.01,0.1,0.25,0.5,0.75,1,1.5,2,2.5,3,4,5,6,8,10];
+const SG_RCOL=['#8bf3a4','#7eff72','#67d767','#54c053','#3d9d3b','#237722','#074d04','#f5ff09','#fae600','#feb100','#ff7c00','#e20004','#b00201','#7b0200','#b205ad'];
+const hex2=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const SG_TOP=50;
+/* temperature colors: purples and blues below freezing, a pale band near 32°, warm colors above */
+const SG_TTH=[-60,0,10,15,20,25,28,32,35,40,45,50,55,60,65,70,80,90];
+const SG_TCOL=['#5a1e7a','#6b3fa0','#4b4fb8','#3d6fd1','#3f8de0','#5aa8ec','#86c4f4','#d9ecfb','#e8f4d9','#cfe8a8','#f6ef9a','#fbd66e','#f9b54c','#f5913b','#ee6a2f','#dd3f2a','#b8222c','#8c1424'];
+const sgT=()=>sgVar==='temp';
+const sgScale=()=>sgT()?{th:SG_TTH,col:SG_TCOL,odds:[32,20]}:sgVar==='snow'?{th:SG_TH,col:SG_COL,odds:[1,3]}:{th:SG_RTH,col:SG_RCOL,odds:[1,2]};
+const sgBin=v=>{const t=sgScale().th;let k=-1;for(let i=0;i<t.length;i++)if(v>=t[i]-1e-9)k=i;return k};
+const sgInk=k=>{const [r,g,b]=hex2(sgScale().col[k]);return (.3*r+.59*g+.11*b)/255>.5?'#000':'#fff'};
+const sgTxt=v=>sgT()?String(Math.round(v)):sgVar==='snow'?(v<.95?v.toFixed(1):v.toFixed(0)):v<.995?v.toFixed(2).replace(/^0/,''):v.toFixed(1);
+/* ex: a width in px. With it, nothing on the page changes and the drawing comes back for the saved image. */
+function drawSnowGrid(ex){
+  const c=C(),ms=ens();if(sgModel!==BLEND&&!ms.includes(sgModel))sgModel=ms[0];
+  const all=sgModel===BLEND,use=all?ms:[sgModel],S=sgScale(),snow=sgVar==='snow',temp=sgT(),hiT=sgAcc==='run',gk=temp?(hiT?'tx':'tn'):snow?'m':'p';
+  if(temp&&sgAcc==='24'){sgAcc='48';if(!ex)press($('sgAcc'),'v',sgAcc)}
+  const accN=sgAcc==='24'?24:48;
+  if(!ex){const ab=$('sgAcc').querySelectorAll('button');ab[0].textContent=temp?'Max temps':'Running total';ab[1].hidden=temp;ab[2].textContent=temp?'Min temps':'48-hour';$('sgSort').querySelectorAll('button')[1].textContent=temp?'Coldest first':'Biggest first'}
+  if(!ex)$('sgTabs').innerHTML=(ms.length>1?`<button type="button" data-m="${BLEND}" aria-pressed="${all}">ALL ENS</button>`:'')+ms.map(m=>`<button type="button" data-m="${esc(m)}" aria-pressed="${m===sgModel}">${EN(m)}</button>`).join('');
+  const svg=$('sgSvg'),W=ex||svg.clientWidth;if(!W)return;
+  const gm=D.grid&&D.grid.city===c.name?D.grid.models:{},six=!temp&&use.every(m=>gm[m]&&gm[m][gk]);
+  const inc=m=>six?gm[m][gk]:temp?(c.models[m]?.[hiT?'hi_m':'lo_m']||[]):(c.models[m]?.[sgVar+'_m']||[]).map(r=>r.map(v=>(v||0)/(snow?.7:1)));
+  const t0=six?Math.min(...use.map(m=>+new Date(gm[m].init))):0,off=m=>six?Math.round((new Date(gm[m].init)-t0)/216e5):0;
+  const win=(six?4:1)*(accN/24),nf=Math.max(0,...use.map(m=>inc(m)[0]?.length||0));
+  if(!nf){if(ex)return null;svg.innerHTML='';$('sgInfo').textContent='No data for this model this run.';return}
+  /* running, 24-hour or 48-hour amounts; a gap (null) ends the row */
+  const acc=r=>{if(temp)return r.map(v=>v??null);const t=[];let s=0,dead=false;r.forEach(v=>{if(v==null)dead=true;t.push(dead?null:(s+=Math.max(0,v)))});return sgAcc==='run'?t:t.map((v,i)=>v==null?null:Math.max(0,v-(i>=win?t[i-win]:0)))};
+  /* the days picked: whole days, with a day running 00Z to 00Z when the steps are 6-hourly */
+  const ds=D.dates||[],nd=ds.length||15;sgLen=Math.max(1,Math.min(sgLen,nd));sgStart=Math.max(0,Math.min(sgStart,nd-sgLen));
+  const at=k=>six?Math.round((Date.UTC(...ds[0].split('-').map((v,i)=>i===1?v-1:+v))+k*864e5-t0)/216e5):k;
+  const A=sgStart===0?0:Math.max(0,at(sgStart)),B=sgStart+sgLen>=nd?nf:Math.min(nf,Math.max(A+1,at(sgStart+sgLen))),n=B-A;
+  const span=sgLen===1?dname(ds[sgStart]):`${dname(ds[sgStart])} – ${dname(ds[sgStart+sgLen-1])}`;
+  /* a running total starts over at the first day shown */
+  const cut=v=>{const b=A&&sgAcc==='run'&&!temp?v[A-1]:null;return v.slice(A,B).map(x=>x==null||b==null?x:Math.max(0,x-b))};
+  const fit=(a,o)=>cut(Array.from({length:nf},(_,i)=>i<o?null:a[i-o]??null));
+  if(!ex){const a=$('sgLen'),b=$('sgStart');a.max=nd;a.value=sgLen;b.max=nd-sgLen;b.value=sgStart;b.disabled=sgLen>=nd;$('sgSpan').textContent=`${sgLen} day${sgLen>1?'s':''}: ${span}`}
+  const per=use.map(m=>({m,rows:inc(m).map((r,k)=>({m,k,v:fit(acc(r),off(m))}))}));
+  const peak=r=>temp?-Math.min(...r.v.map(x=>x??999)):Math.max(0,...r.v.map(x=>x||0)),total=per.reduce((t,p)=>t+p.rows.length,0);
+  let rows=per.flatMap(p=>p.rows);if(sgSort==='total')rows.sort((a,b)=>peak(b)-peak(a));
+  const strip=all&&sgSort!=='total';if(all&&!strip)rows=rows.slice(0,SG_TOP);
+  const colAvg=(rs,i)=>avgOf(rs.map(r=>r.v[i])),mOf=p=>Array.from({length:n},(_,i)=>colAvg(p.rows,i)),means=per.map(mOf);
+  const mean=Array.from({length:n},(_,i)=>avgOf(means.map(a=>a[i])));
+  const odds=th=>Array.from({length:n},(_,i)=>avgOf(per.map(p=>{const v=p.rows.map(r=>r.v[i]).filter(x=>x!=null);return v.length?100*v.filter(x=>temp?x<=th+1e-9:x>=th-1e-9).length/v.length:null})));
+  let det=null;if(!all){const d=temp?(six?gm[sgModel][hiT?'dtx':'dtn']:c.det[sgModel]?.[hiT?'hi':'lo']):six?gm[sgModel][snow?'dm':'dp']:c.det[sgModel]?.[snow?'snow':'rain']?.map(v=>v==null?null:v/(snow?.7:1));if(d&&d.some(v=>v!=null))det=fit(acc(d),0)}
+  const runOf=m=>six?gm[m].run:D.runs?.ens?.[m]?.label||'latest available';
+  if(!ex)$('sgInfo').textContent=`${c.name}, ${all?'all ensembles':nm(sgModel)+' ENS'}, ${temp?'daily '+(hiT?'max':'min')+' temperatures (°F)':(sgAcc==='run'?'total':accN+'-hour')+' '+(snow?'snowfall at 10:1':'precipitation (rain plus melted snow)')}${sgLen<nd?', '+span+(sgAcc==='run'&&!temp?' only':''):''}. `+(all?`Runs: ${use.map(m=>nm(m)+' '+runOf(m)).join('; ')}. ${strip?total+' members':`Top ${rows.length} of ${total} members`}. `:`Run: ${runOf(sgModel)}. `)+(det?`RUN row: deterministic ${sgModel}, ${(six&&gm[sgModel].dr)||D.runs?.det?.[sgModel]?.label||'latest run'}. `:'')+(six?'6-hour steps; dates mark 00Z (7 PM EST the evening before).':'Daily steps, 1 AM to 1 AM.')+(snow&&!temp&&use.includes('WEATHERNEXT')?' Google WeatherNext has no snow output of its own: it is estimated from its rain and temperature, so treat amounts near 32° with care; they can differ from the other charts.':'');
+  const L=all?168:58,RR=62,T=6,rh=strip?5:17,HM=rows.length*rh,cw=(W-L-RR)/n,X=i=>L+i*cw,FW=W-L-RR+8;
+  const endAt=i=>new Date(t0+(i+A+1)*216e5);
+  /* which columns carry a number: 00Z/12Z when they fit, otherwise 00Z only */
+  const hr=i=>endAt(i).getUTCHours(),show=i=>!six||cw>=32||hr(i)===0||(hr(i)===12&&cw*2>=27);
+  const tick=i=>!six||hr(i)===0;
+  let g='';
+  const cells=(v,y,h,fs)=>{const b=v.map(q=>q==null?-2:sgBin(q));let i=0;while(i<n){const k=b[i];let j=i+1;while(j<n&&b[j]===k)j++;if(k>=0)g+=`<rect x="${X(i).toFixed(1)}" y="${y}" width="${((j-i)*cw).toFixed(1)}" height="${h}" fill="${S.col[k]}"/>`;i=j}
+    if(fs)v.forEach((q,i)=>{const k=b[i];if(k>=0&&show(i))g+=`<text x="${(X(i)+cw/2).toFixed(1)}" y="${y+h/2+fs*.36}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="${sgInk(k)}">${sgTxt(q)}</text>`})};
+  const label=(t,y,fs,col,w)=>{g+=`<text x="${L-7}" y="${y}" font-size="${fs}" ${w?'font-weight="800"':''} fill="${col}" text-anchor="end">${t}</text>`};
+  for(let i=0;i<n;i++)if(tick(i)){const tx=X(i)+cw/2;g+=`<line x1="${tx}" x2="${tx}" y1="${T}" y2="${T+HM+5}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 4"/>`}
+  const num=r=>r.m==='WEATHERNEXT'?'m'+String(r.k).padStart(2,'0'):r.k===0?'CONT':'e'+String(r.k).padStart(2,'0');
+  const short={'WEATHERNEXT':'GOOGLE WXNEXT','CANADIAN':'CANADA'};
+  rows.forEach((r,j)=>{const y=T+j*rh;cells(r.v,y,strip?rh+.3:rh,strip?0:12);if(strip)return;
+    g+=`<line x1="${L}" x2="${W-RR}" y1="${y+rh}" y2="${y+rh}" stroke="var(--line)" stroke-width=".6"/>`;label((all?esc(short[r.m]||r.m)+' ':'')+num(r),y+rh/2+4,11.5,all?MCOL[r.m]:'var(--sub)',all)});
+  if(strip){let y=T;per.forEach((p,q)=>{const h=p.rows.length*rh;if(q)g+=`<line x1="${L-162}" x2="${L+FW}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.5"/>`;label(esc(nm(p.m)),y+h/2,12.5,MCOL[p.m],1);label(p.rows.length+' members',y+h/2+15,11,'var(--sub)');y+=h})}
+  g+=`<rect x="${L}" y="${T}" width="${FW}" height="${HM}" fill="none" stroke="var(--ink)"/>`;
+  const ty=T+HM+18;
+  for(let i=0;i<n;i++)if(tick(i)){const d=six?endAt(i):day(D.dates[i+A]),o=six?{timeZone:'UTC'}:{};
+    g+=`<text x="${X(i)+cw/2}" y="${ty}" font-size="12.5" font-weight="800" fill="var(--ink)" text-anchor="middle">${d.toLocaleDateString('en-US',{weekday:'short',...o})}</text><text x="${X(i)+cw/2}" y="${ty+14}" font-size="12" fill="var(--sub)" text-anchor="middle">${d.toLocaleDateString('en-US',{month:'numeric',day:'numeric',...o})}</text>`}
+  /* summary rows: mean, then the single run, or each ensemble's mean */
+  const my=T+HM+42,sr=[[all?'ALL MEAN':'MEAN',mean,'var(--ink)']];if(det)sr.push(['RUN',det,DET]);if(all)per.forEach((p,q)=>sr.push([esc(nm(p.m)),means[q],MCOL[p.m]]));
+  const sh=28;sr.forEach(([t,v,col],q)=>{const y=my+q*sh;cells(v,y,sh,13);label(t,y+sh/2+4.5,12.5,col,1);
+    if(t==='RUN'){const e=v.findIndex(x=>x==null);if(e>=0)g+=`<text x="${X(e)+8}" y="${y+sh/2+4.5}" font-size="12" fill="var(--norm)">run ends</text>`}
+    g+=`<rect x="${L}" y="${y}" width="${FW}" height="${sh}" fill="none" stroke="var(--ink)" stroke-width="${q?.6:1}"/>`});
+  const oy=my+sr.length*sh+10;
+  S.odds.forEach((th,r)=>{const y=oy+r*25+17,o=odds(th);label(temp?'≤'+th+'°':fmtTh(th),y,12.5,'var(--ink)',1);
+    for(let i=0;i<n;i++)if(show(i)&&o[i]!=null){const p=Math.round(o[i]);g+=`<text x="${X(i)+cw/2}" y="${y}" font-size="${p===100?10:11.5}" ${p?'font-weight="800" fill="var(--ink)"':'fill="var(--norm)"'} text-anchor="middle">${p}%</text>`}});
+  g+=`<rect x="${L}" y="${oy}" width="${FW}" height="50" fill="none" stroke="var(--ink)"/>`;
+  if(!ex)$('sgFig').style.height=oy+56+'px';
+  const lh=Math.min(22,HM/S.th.length);S.col.forEach((q,i)=>{const y=T+HM-(i+1)*lh;g+=`<rect x="${W-RR+18}" y="${y}" width="14" height="${lh}" fill="${q}"/><text x="${W-RR+36}" y="${y+lh+3.5}" font-size="11" fill="var(--sub)">${temp?(i===0?'<0':S.th[i]+'°'):!snow?S.th[i]:i===0?'0.1':i===2?'1':S.th[i]}</text>`});
+  if(ex)return {g,H:oy+56,title:`${c.name}: ${all?'All ensembles':nm(sgModel)+' ENS'}, ${temp?(hiT?'max temps':'min temps'):(sgAcc==='run'?'total':accN+'-hour')+' '+(snow?'snowfall':'precipitation')}`,
+    unit:temp?`Degrees F: each member's daily ${hiT?'max':'min'} temperature`:snow?'Inches of snow at a 10:1 ratio':'Inches of liquid: rain plus melted snow',
+    run:all?`Runs: ${use.map(m=>nm(m)+' '+runOf(m)).join(', ')}`:`Run: ${runOf(sgModel)}`,
+    extra:(sgLen<nd?`${span}${sgAcc==='run'?' only':''}. `:'')+(all&&!strip?`Top ${rows.length} of ${total} members. `:`${total} members. `)+(temp||sgAcc==='run'?'':'Each number is the '+accN+' hours ending at that time. ')+(six?'Dates mark 00Z (7 PM EST the evening before).':'Daily steps, 1 AM to 1 AM.')+(det?' RUN is the single deterministic run.':''),
+    file:`${c.name} ${all?'All Ensembles':nm(sgModel)+' ENS'} ${temp?(hiT?'Max Temps':'Min Temps'):(sgAcc==='run'?'Total':accN+'-hour')+' '+(snow?'Snow':'Precip')}${sgLen<nd?' '+[ds[sgStart],ds[sgStart+sgLen-1]].map(x=>x.slice(5)).join(' to '):''} run ${(D.updated_iso||'').slice(0,10)}${+(D.updated_iso||'').slice(11,13)<12?' AM':' PM'}.png`.replace(/[^A-Za-z0-9 ._-]/g,'')};
+  svg.innerHTML=g;
+}
+/* saved image: the same drawing on a canvas, always 1500 wide on white, so it looks alike from any screen */
+let sgLogos=null,sgDl=null,sgUrl=null;
+async function sgImage(){
+  const W=1440,d=drawSnowGrid(W);if(!d)return null;
+  if(!sgLogos){const bm=u=>fetch(u).then(r=>r.blob()).then(b=>createImageBitmap(b));
+    sgLogos=await Promise.all([bm('wfmy.webp'),bm('wi.webp')]);await Promise.all([document.fonts.load('800 20px WIPN'),document.fonts.load('600 20px WIPN')])}
+  const PX=30,HD=122,FT=44,K=1.6,cv=document.createElement('canvas');cv.width=Math.round((W+2*PX)*K);cv.height=Math.round((HD+d.H+FT)*K);
+  const x=cv.getContext('2d');x.scale(K,K);x.fillStyle='#fff';x.fillRect(0,0,W+2*PX,HD+d.H+FT);
+  const F='WIPN,system-ui,sans-serif',put=(t,X,Y,sz,w,col,al,mw)=>{x.font=`${w} ${sz}px ${F}`;while(mw&&sz>11&&x.measureText(t).width>mw){sz-=.5;x.font=`${w} ${sz}px ${F}`}x.fillStyle=col;x.textAlign=al||'left';x.fillText(t,X,Y)};
+  let lx=W+PX;for(const im of [sgLogos[1],sgLogos[0]]){const h=58,w=im.width*h/im.height;lx-=w;x.drawImage(im,lx,20,w,h);lx-=16}
+  const mw=lx-PX-10;put(d.title,PX,50,34,800,'#022E67','left',mw);put(d.unit+'. '+d.run,PX,78,17,600,'#285DA3','left',mw);put(d.extra,PX,102,15,600,'#285DA3','left',mw);
+  const V={'--ink':'#022E67','--sub':'#285DA3','--line':'#C9D2E0','--norm':'#7A889E','--card':'#fff'},col=c=>c&&c.replace(/var\((--\w+)\)/,(_,k)=>V[k]);
+  const doc=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+d.g+'</svg>','image/svg+xml');
+  x.save();x.translate(PX,HD);
+  for(const e of doc.documentElement.children){const n=k=>+e.getAttribute(k),f=col(e.getAttribute('fill')),st=col(e.getAttribute('stroke'));
+    x.lineWidth=+e.getAttribute('stroke-width')||1;x.setLineDash((e.getAttribute('stroke-dasharray')||'').split(' ').filter(Boolean).map(Number));
+    if(e.tagName==='rect'){if(f&&f!=='none'){x.fillStyle=f;x.fillRect(n('x'),n('y'),n('width'),n('height'))}if(st){x.strokeStyle=st;x.strokeRect(n('x'),n('y'),n('width'),n('height'))}}
+    else if(e.tagName==='line'){x.strokeStyle=st;x.beginPath();x.moveTo(n('x1'),n('y1'));x.lineTo(n('x2'),n('y2'));x.stroke()}
+    else if(e.tagName==='text'){const a=e.getAttribute('text-anchor');x.font=`${e.getAttribute('font-weight')||600} ${e.getAttribute('font-size')}px ${F}`;x.fillStyle=f;x.textAlign=a==='middle'?'center':a==='end'?'right':'left';x.fillText(e.textContent,n('x'),n('y'))}}
+  x.restore();
+  const fy=HD+d.H+28;put('These are individual model runs, not a forecast.',PX,fy,15,800,'#022E67');put('Model data: NOAA, ECMWF, ECCC',W+PX,fy,14,600,'#285DA3','right');
+  const b=atob(cv.toDataURL('image/png').split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+  return {blob:new Blob([u],{type:'image/png'}),name:d.file,title:d.title};
+}
+/* the copy has to start inside the click (Safari), so the picture is handed over as a promise */
+async function sgCopy(){
+  const btn=$('sgCopy'),say=t=>{$('sgMsg').textContent=t};btn.disabled=true;say('Copying…');$('sgPrev').hidden=true;
+  const job=sgImage();job.catch(()=>{});
+  /* the page runs inside Claude's frame, where some browsers refuse a copy or never answer: give up after 4 seconds */
+  const stall=new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),4000));
+  try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw new Error('unsupported');
+    await Promise.race([navigator.clipboard.write([new ClipboardItem({'image/png':job.then(im=>{if(!im)throw new Error('no data');return im.blob})})]),stall]);say('Image copied. Paste it into an email, text or document.')}
+  catch(e){const im=await job.catch(()=>null);if(!im)say('There is no data to copy for this view.');else{if(sgUrl)URL.revokeObjectURL(sgUrl);sgUrl=URL.createObjectURL(im.blob);$('sgPic').src=sgUrl;$('sgPic').alt=im.title;$('sgPrev').hidden=false;say('Copying straight to the clipboard is blocked here, so the picture is below: right-click it and choose Copy image, or press and hold it on a phone.');$('sgPrev').scrollIntoView({block:'nearest',behavior:'smooth'})}}
+  finally{btn.disabled=false}
+}
+async function sgSave(){
+  const btn=$('sgSave'),say=t=>{$('sgMsg').textContent=t};btn.disabled=true;say('Making the image…');
+  const show=im=>{if(sgUrl)URL.revokeObjectURL(sgUrl);sgUrl=URL.createObjectURL(im.blob);$('sgPic').src=sgUrl;$('sgPic').alt=im.title;$('sgPrev').hidden=false};
+  try{const im=await sgImage();if(!im){say('There is no data to save for this view.');return}
+    $('sgPrev').hidden=true;
+    if(!sgDl){show(im);say('Right-click the picture below, or press and hold it on a phone, to save or share it.');return}
+    try{await sgDl.save({filename:im.name,data:im.blob});say('Saved '+im.name)}
+    catch(e){show(im);say('Not downloaded. You can right-click the picture below, or press and hold it on a phone, to save or share it.')}
+  }catch(e){say('The image could not be made. Try reloading the page.');console.error(e)}finally{btn.disabled=false}
+}
+
+
+
+/* ---------- wind ---------- */
+const WT=[30,40,46,50,58],WBL=['1–7 AM','7 AM–1 PM','1–7 PM','7 PM–1 AM'];
+const wms=c=>(D.wind_models||[]).filter(m=>c.wind&&c.wind[m]);
+const wPeak=(c,m)=>{const a=c.wind[m].map(r=>r.slice(S*4,(S+N)*4).filter(v=>v!=null));return a.some(r=>r.length<N*4-4||!r.length)?null:a.map(r=>Math.max(...r))};
+const wPool=L=>L.flatMap(v=>v.map(x=>[x,1/(v.length*L.length)]));
+const wOdds=(L,t)=>L.length?avgOf(L.map(v=>pctOf(v,t))):null;
+const wBlk=k=>`${dshort(D.dates[k>>2])}, ${WBL[k%4]}`;
+const mph=v=>v==null?'–':Math.round(v)+' mph';
+const pcs=p=>p==null?'–':p>0&&p<1?'<1%':Math.round(p)+'%';
+function drawWind(){
+  const sec=$('wind'),c=C();if(!D.wind_models||!D.cities.some(x=>wms(x).length)){sec.hidden=true;return}sec.hidden=false;
+  const hdr=WT.map(t=>`<th>${t}+</th>`).join(''),cells=L=>WT.map(t=>{const p=wOdds(L,t);return `<td class="p" ${shade(p)}>${pcs(p)}</td>`}).join('');
+  const range=P=>`${Math.round(wq(P,.1))}–${Math.round(wq(P,.9))} mph`;
+  $('windTowns').innerHTML=`<thead><tr><th>City</th><th>Middle</th><th>Middle 80%</th>${hdr}<th>Most likely peak</th></tr></thead><tbody>`+D.cities.map((x,i)=>{
+    const M=wms(x).filter(m=>wPeak(x,m)),L=M.map(m=>wPeak(x,m)),P=wPool(L),pk={};
+    M.forEach(m=>x.wind[m].forEach(r=>{const a=r.slice(S*4,(S+N)*4).map(v=>v??-1),mx=Math.max(...a),w=a.flatMap((v,k)=>v===mx?[k+S*4]:[]);w.forEach(k=>pk[k]=(pk[k]||0)+100/M.length/x.wind[m].length/w.length)}));
+    const b=Object.entries(pk).sort((a,b)=>b[1]-a[1])[0];
+    return `<tr${i===city?' class="blend"':''}><td>${esc(x.name)}</td><td class="p">${L.length?mph(wq(P,.5)):'–'}</td><td>${L.length?range(P):'–'}</td>${cells(L)}<td>${b?wBlk(+b[0])+` <span class="dim">${pcs(b[1])}</span>`:'–'}</td></tr>`}).join('')+'</tbody>';
+  const R=wms(c).map(m=>[m,wPeak(c,m)]),BLs=R.map(r=>r[1]).filter(Boolean);
+  const row=(n,L,b)=>{const P=wPool(L);return `<tr${b?' class="blend"':''}><td>${n}</td><td class="p">${L.length?mph(wq(P,.5)):'–'}</td><td>${L.length?range(P):'–'}</td>${cells(L)}</tr>`};
+  $('windEnsH').textContent=`By ensemble: ${c.name}`;
+  $('windEns').innerHTML=`<thead><tr><th>Ensemble</th><th>Middle</th><th>Middle 80%</th>${hdr}</tr></thead><tbody>${row('BLEND',BLs,1)}${R.map(r=>row(EN(r[0])+` <span class="dim">${c.wind[r[0]].length}</span>`,r[1]?[r[1]]:[])).join('')}</tbody>`;
+  const G=c.det?.NWS?.gu||[];
+  $('windDaily').innerHTML=`<thead><tr><th>Day</th><th>NWS gust</th><th>Blend middle</th><th>Middle 80%</th><th>40+</th><th>46+</th></tr></thead><tbody>`+(D.dates||[]).slice(S,S+N).map((d,j)=>{const i=j+S;
+    const L=wms(c).map(m=>c.wind[m].map(r=>r.slice(i*4,i*4+4)).filter(r=>!r.includes(null)).map(r=>Math.max(...r))).filter(v=>v.length),P=wPool(L),o=t=>L.length?wOdds(L,t):null;
+    return `<tr class="${day(d).getDay()===1?'wk':''}"><td>${dname(d)}</td><td>${mph(G[i])}</td><td class="p">${L.length?mph(wq(P,.5)):'–'}</td><td>${L.length?range(P):'–'}</td><td class="p" ${shade(o(40))}>${pcs(o(40))}</td><td class="p" ${shade(o(46))}>${pcs(o(46))}</td></tr>`}).join('')+'</tbody>';
+  const s=$('windSvg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;const K=[];
+  for(let k=S*4;k<(S+N)*4;k++){const L=wms(c).map(m=>c.wind[m].map(r=>r[k]).filter(v=>v!=null)).filter(v=>v.length);if(!L.length)continue;const P=wPool(L);K.push([k,wq(P,.1),wq(P,.5),wq(P,.9),wOdds(L,46)])}
+  if(!K.length){s.innerHTML='';return}
+  const Lp=40,Rp=12,Bp=28,Tp=10,hi=Math.max(60,Math.ceil(Math.max(...K.map(r=>r[3]))/10)*10),x=k=>Lp+(W-Lp-Rp)*(k-S*4+.5)/(N*4),y=v=>Tp+(H-Tp-Bp)*(1-v/hi);let g='';
+  for(let v=0;v<=hi;v+=10)g+=`<line x1="${Lp}" x2="${W-Rp}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${Lp-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  const ev=Math.max(1,Math.ceil(N/((W-Lp)/70)));for(let i=S;i<S+N;i+=ev)g+=`<text x="${(x(i*4)+x(i*4+3))/2}" y="${H-8}" text-anchor="middle">${dshort(D.dates[i])}</text>`;
+  for(let i=S+1;i<S+N;i++){const X=(x(i*4-1)+x(i*4))/2;g+=`<line x1="${X}" x2="${X}" y1="${Tp}" y2="${H-Bp}" stroke="var(--line)"/>`}
+  const up=K.map(r=>`${x(r[0]).toFixed(1)} ${y(r[3]).toFixed(1)}`),dn=[...K].reverse().map(r=>`${x(r[0]).toFixed(1)} ${y(r[1]).toFixed(1)}`);
+  g+=`<path d="M${[...up,...dn].join('L')}Z" fill="var(--band)"/><path d="M${K.map(r=>`${x(r[0]).toFixed(1)} ${y(r[2]).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round"/>`;
+  g+=`<line x1="${Lp}" x2="${W-Rp}" y1="${y(46)}" y2="${y(46)}" stroke="#e0782b" stroke-width="2.5" stroke-dasharray="7 5"/><text x="${Lp+6}" y="${y(46)-6}" style="font-weight:800">46 mph advisory level</text><line class="cur" y1="${Tp}" y2="${H-Bp}" stroke="var(--ink)" visibility="hidden"/>`;
+  s.innerHTML=g;const say=r=>$('windRead').textContent=`${wBlk(r[0])}: middle ${mph(r[2])}, middle 80% ${Math.round(r[1])}–${Math.round(r[3])} mph, ${pcs(r[4])} chance of 46+`;
+  say(K.reduce((a,b)=>b[2]>a[2]?b:a));
+  s.onpointermove=s.onpointerdown=e=>{const f=(e.clientX-s.getBoundingClientRect().left-Lp)/(W-Lp-Rp)*N*4-.5+S*4,r=K.reduce((a,b)=>Math.abs(b[0]-f)<Math.abs(a[0]-f)?b:a),cu=s.querySelector('.cur');cu.setAttribute('x1',x(r[0]));cu.setAttribute('x2',x(r[0]));cu.setAttribute('visibility','visible');say(r)};
+}
+/* ---------- clouds ---------- */
+let clM=BLEND,clL='lo';
+const CLN=[['hi','High'],['md','Mid'],['lo','Low'],['tt','Total']];
+const clEns=c=>(D.cloud_models||[]).filter(m=>c.clouds?.ens?.[m]),clDet=c=>(D.cloud_models||[]).filter(m=>c.clouds?.det?.[m]);
+/* one source's values by block: BLEND averages the ensembles equally */
+function clGet(c,id,key){
+  if(id===BLEND){const L=clEns(c).map(m=>c.clouds.ens[m][key]);return D.dates.flatMap((_,i)=>[0,1,2,3].map(j=>avgOf(L.map(a=>a?.[i*4+j]))))}
+  const [k,m]=id.split('|');return c.clouds[k]?.[m]?.[key]||[];
+}
+const clDay=(a,i)=>{const v=[a?.[i*4+1],a?.[i*4+2]];return v.some(x=>x==null)?null:(v[0]+v[1])/2};
+const clRGB=p=>{const f=Math.min(100,p)/100;return `rgb(${[[220,61],[238,78],[255,104]].map(([a,b])=>Math.round(a+(b-a)*f)).join(',')})`};
+const clInk=p=>p>=62?'#fff':'#022E67';
+const clTd=p=>p==null?'<td class="dim">–</td>':`<td class="p" style="background:${clRGB(p)};color:${clInk(p)}">${Math.round(p)}%</td>`;
+function drawClouds(){
+  const sec=$('clouds'),c=C(),E=clEns(c),R=clDet(c);if(!E.length&&!R.length){sec.hidden=true;return}sec.hidden=false;
+  const ids=[...(E.length>1?[[BLEND,'BLEND']]:[]),...E.map(m=>['ens|'+m,esc(m)+' ENS']),...R.map(m=>['det|'+m,esc(m)+' run'])];
+  if(!ids.some(x=>x[0]===clM))clM=ids[0][0];
+  $('clTabs').innerHTML=ids.map(([v,t])=>`<button type="button" data-v="${esc(v)}" aria-pressed="${v===clM}">${t}</button>`).join('');
+  const name=ids.find(x=>x[0]===clM)[1],V=Object.fromEntries(CLN.map(([k])=>[k,clGet(c,clM,k)])),PT=clGet(c,clM,'p_tt'),nws=c.clouds.nws||[];
+  const hasP=!clM.startsWith('det|');
+  $('clDayH').innerHTML=`Daytime clouds: ${esc(c.name)}, ${name}`;
+  const ds=(D.dates||[]).slice(S,S+N);
+  $('clDaily').innerHTML=`<thead><tr><th>Day</th><th>Low</th><th>Mid</th><th>High</th><th>Total</th>${hasP?'<th>Odds mostly cloudy</th>':''}<th>NWS total</th></tr></thead><tbody>`+ds.map((d,j)=>{const i=j+S,pt=clDay(PT,i),nw=clDay(nws,i);
+    return `<tr class="${day(d).getDay()===1?'wk':''}"><td>${dname(d)}</td>${['lo','md','hi','tt'].map(k=>clTd(clDay(V[k],i))).join('')}${hasP?`<td>${pcs(pt)}</td>`:''}<td>${pcs(nw)}</td></tr>`}).join('')+'</tbody>';
+  press($('clLay'),'v',clL);
+  const cols=ids.map(([v,t])=>[t,clGet(c,v,clL)]);if(clL==='tt')cols.push(['NWS',nws]);
+  $('clCmp').innerHTML=`<thead><tr><th>Day</th>${cols.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody>`+ds.map((d,j)=>`<tr class="${day(d).getDay()===1?'wk':''}"><td>${dname(d)}</td>${cols.map(x=>clTd(clDay(x[1],j+S))).join('')}</tr>`).join('')+'</tbody>';
+  const s=$('clSvg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const Lp=W<520?46:64,Rp=4,Tp=4,Bp=28,gap=10,rh=(H-Tp-Bp-gap)/4,cw=(W-Lp-Rp)/(N*4),x=k=>Lp+cw*(k-S*4),y=r=>Tp+rh*r+(r===3?gap:0);let g='';
+  CLN.forEach(([k,t],r)=>{g+=`<text x="0" y="${y(r)+rh/2+5}" font-size="${W<520?14:17}" font-weight="800">${t}</text>`;
+    for(let b=S*4;b<(S+N)*4;b++){const v=V[k][b];if(v==null)continue;g+=`<rect x="${x(b).toFixed(1)}" y="${y(r).toFixed(1)}" width="${(cw+.4).toFixed(1)}" height="${(rh-3).toFixed(1)}" fill="${clRGB(v)}"/>`;
+      if(cw>=24)g+=`<text x="${(x(b)+cw/2).toFixed(1)}" y="${(y(r)+rh/2+4).toFixed(1)}" text-anchor="middle" font-size="${cw>=34?15:13}" font-weight="800" style="fill:${clInk(v)}">${Math.round(v)}</text>`}});
+  for(let i=S;i<=S+N;i++)g+=`<line x1="${x(i*4)}" x2="${x(i*4)}" y1="${Tp}" y2="${H-Bp}" stroke="var(--card)" stroke-width="3"/>`;
+  const ev=Math.max(1,Math.ceil(N/((W-Lp)/62)));for(let i=S;i<S+N;i+=ev)g+=`<text x="${x(i*4+2)}" y="${H-8}" text-anchor="middle" font-size="14" style="fill:var(--sub)">${N<=7&&W>700?dname(D.dates[i]):dshort(D.dates[i])}</text>`;
+  s.innerHTML=g+`<rect class="cur" y="${Tp}" width="${cw}" height="${H-Bp-Tp}" fill="none" stroke="#e0782b" stroke-width="2.5" visibility="hidden"/>`;
+  const say=b=>{const q=k=>pcs(V[k][b]);$('clRead').textContent=V.tt[b]==null?`${wBlk(b)}: no data`:`${wBlk(b)}: low ${q('lo')}, mid ${q('md')}, high ${q('hi')}, total ${q('tt')}`+(nws[b]!=null?` (NWS total ${nws[b]}%)`:'')};
+  let f=S*4;while(f<(S+N)*4-1&&V.tt[f]==null)f++;say(f);
+  s.onpointermove=s.onpointerdown=e=>{const b=Math.max(S*4,Math.min((S+N)*4-1,S*4+Math.floor((e.clientX-s.getBoundingClientRect().left-Lp)/cw))),cu=s.querySelector('.cur');cu.setAttribute('x',x(b));cu.setAttribute('visibility','visible');say(b)};
+}
+$('clTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;clM=b.dataset.v;drawClouds()});
+$('clLay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;clL=b.dataset.v;drawClouds()});
+/* ---------- deterministic ---------- */
+function detTables(){
+  const c=C(),ms=D.det_models.filter(m=>c.det[m]),dates=(D.dates||[]).slice(S,S+N);
+  $('detTot').innerHTML=`<thead><tr><th>Model</th><th>Covers</th><th>Rain total</th><th>Snow total</th></tr></thead><tbody>`+
+   ms.map(m=>{const r=detTot(m,'rain'),sn=detTot(m,'snow');return `<tr><td>${esc(m)}</td><td class="dim">${r.full?'Full period':r.have?r.have+' of '+N+' days':'Not this far out'}</td><td class="p">${r.have?inch(r.tot):'–'}</td><td class="p">${sn.have?inch(sn.tot):'–'}</td></tr>`}).join('')+
+   (c.climo?`<tr class="norm"><td>Normal</td><td class="dim">${N} day${N>1?'s':''}</td><td>${inch(normSum('rain'))}</td><td>${inch(normSum('snow'))}</td></tr>`:'')+'</tbody>';
+  const cell=(m,i)=>{const d=c.det[m];if(detVar==='rain'){const r=d.rain[i],sn=d.snow[i];if(r==null)return '<td class="dim">–</td>';const sv=r>=0.1?shade(Math.min(100,r*60)):'';return `<td ${sv}>${r>=0.1?'<b>'+inch(r)+'</b>':inch(r)}${sn>=0.1?` <span class="dim">❄ ${inch(sn)}</span>`:''}</td>`}
+    const h=d.hi[i],l=d.lo[i];return h==null?'<td class="dim">–</td>':`<td>${h}° <span class="dim">/ ${l}°</span></td>`};
+  $('detDaily').innerHTML=`<thead><tr><th>Day</th>${ms.map(m=>`<th>${esc(m)}</th>`).join('')}${detVar==='temp'?'<th>Normal</th>':''}</tr></thead><tbody>`+
+   dates.map((dd,i)=>{const n=c.climo?.normals?.find(x=>x.date===dd);return `<tr class="${day(dd).getDay()===1?'wk':''}"><td>${dname(dd)}</td>${ms.map(m=>cell(m,i+S)).join('')}${detVar==='temp'?`<td class="dim">${n?`${n.hi}° / ${n.lo}°`:'–'}</td>`:''}</tr>`}).join('')+'</tbody>';
+}
+
+/* ---------- daily + cold ---------- */
+function dailyTable(){
+  const c=C(),ms=ens();if(model!==BLEND&&!ms.includes(model))model=ms.length>1?BLEND:ms[0];
+  $('tabs').innerHTML=(ms.length>1?`<button type="button" data-m="${BLEND}" aria-pressed="${model===BLEND}">BLEND</button>`:'')+ms.map(m=>`<button type="button" data-m="${esc(m)}" aria-pressed="${m===model}">${EN(m)}</button>`).join('');
+  const b=model===BLEND?{days:c.models[bens()[0]||ms[0]].days.map((_,i)=>blendDay(i))}:c.models[model];if(!b){$('dailyT').innerHTML='';return}
+  $('dailyT').innerHTML=`<thead><tr><th>Day</th><th>Precip chance</th><th>Avg</th><th>Most</th><th>Snow chance</th><th>Avg</th><th>Most</th><th>High</th><th>Low</th><th>Lows ≤32°</th><th>Normal</th></tr></thead><tbody>`+
+   b.days.slice(S,S+N).map(d=>{const n=c.climo?.normals?.find(x=>x.date===d.date);return `<tr class="${day(d.date).getDay()===1?'wk':''}"><td>${dname(d.date)}</td><td class="p" ${shade(d.p_rain)}>${d.p_rain}%</td><td>${inch(d.rain_mean)}</td><td>${inch(d.rain_max)}</td>`+
+     `<td class="p" ${shade(d.p_snow)}>${d.p_snow==null?'–':d.p_snow+'%'}</td><td>${inch(d.snow_mean)}</td><td>${inch(d.snow_max)}</td>`+
+     `<td>${d.hi_mid??'–'}° <span class="dim">${d.hi_low??''}–${d.hi_high??''}</span></td><td>${d.lo_mid??'–'}° <span class="dim">${d.lo_low??''}–${d.lo_high??''}</span></td><td class="p" ${shade(d.p_lo_le32)}>${d.p_lo_le32??'–'}%</td><td class="dim">${n?`${n.hi}° / ${n.lo}°`:'–'}</td></tr>`}).join('')+'</tbody>';
+}
+/* ---------- climatology ---------- */
+function climoTable(){
+  const c=C(),k=c.climo;
+  if(!k){$('climoNote').textContent='Climatology could not load for this city this run.';$('climoT').innerHTML='';return}
+  const ds=(D.dates||[]).slice(S,S+N);
+  $('climoNote').textContent=`${k.station} station, ${ds.length?dname(ds[0]):''}${ds.length>1?' – '+dname(ds[ds.length-1]):''}. Normals are NOAA 1991–2020; the year counts are that station's record for these same dates, 1991–2020.`+(k.snow_station?` Snow uses ${k.snow_station}, because this station has no snow record.`:'');
+  const nr=(k.normals||[]).slice(S,S+N),avg=a=>a.length?Math.round(a.reduce((s,v)=>s+v,0)/a.length):'–';
+  const rt=climoTot('rain'),stt=climoTot('snow');
+  $('climoT').innerHTML=`<thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody>`+
+   `<tr><td>Normal high / low</td><td class="p">${avg(nr.map(n=>n.hi).filter(v=>v!=null))}° / ${avg(nr.map(n=>n.lo).filter(v=>v!=null))}°</td></tr>`+
+   `<tr><td>Normal precip</td><td class="p">${inch(normSum('rain'))}</td></tr>`+
+   `<tr><td>Normal snow</td><td class="p">${inch(normSum('snow'))}</td></tr>`+
+   (rt?`<tr><td>Precip in these dates, typical year</td><td class="p">${inch(med(rt))} <span class="dim">${inch(qtl(rt,.1))}–${inch(qtl(rt,.9))}</span></td></tr><tr><td>Wettest year</td><td class="p">${inch(Math.max(...rt))}</td></tr>`:'')+
+   (stt?`<tr><td>Years with measurable snow</td><td class="p">${pctOf(stt,0.1)}% <span class="dim">of ${stt.length}</span></td></tr><tr><td>Years with 1"+ / 3"+</td><td class="p">${pctOf(stt,1)}% / ${pctOf(stt,3)}%</td></tr><tr><td>Snowiest year</td><td class="p">${inch(Math.max(...stt))}</td></tr>`:'')+
+   '</tbody>';
+}
+
+function periodLabel(){
+  const M=Math.max(1,(D?.dates||[]).length-1),e=S+N-1,p=v=>`calc(${v/M*100}% + ${14-28*v/M}px)`;
+  $('perA').max=$('perB').max=M;$('perA').value=S;$('perB').value=e;$('perN').textContent=N;$('perW').textContent=N===1?'day':'days';
+  $('perFill').style.left=p(S);$('perFill').style.right=`calc(100% - (${p(e)}))`;$('perA').style.zIndex=S>M/2?2:1;$('perB').style.zIndex=S>M/2?1:2;
+  const dl=D?.dates||[];$('perA').setAttribute('aria-valuetext',dl[S]?dname(dl[S]):'');$('perB').setAttribute('aria-valuetext',dl[e]?dname(dl[e]):'');
+  $('perPre').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S===0&&+b.dataset.v===N));
+  const ds=(D?.dates||[]).slice(S,S+N);$('perDates').textContent=ds.length?(ds.length>1?`${dname(ds[0])} – ${dname(ds[ds.length-1])}`:dname(ds[0])):'';
+}
+function renderPeriod(){
+  periodLabel();
+  oddsTable($('snowOdds'),'snow',D.snow_thresholds);oddsTable($('rainOdds'),'rain',D.rain_thresholds);
+  drawSpread();drawPlumes();drawWind();drawClouds();drawSnowGrid();detTables();dailyTable();climoTable();
+}
+function runLabels(){
+  const r=D.runs||{},fmt=(o,ms,sfx)=>ms.map(m=>`<span><strong>${esc(nm(m))}${sfx}</strong> <i>${esc(o?.[m]?.label||'latest available')}</i></span>`).join('');
+  $('runsEns').innerHTML=fmt(r.ens,D.models,' ENS');$('runsDet').innerHTML=fmt(r.det,D.det_models,'');
+}
+function render(){
+  if(city>=D.cities.length)city=0;
+  runLabels();
+  $('cities').innerHTML=D.cities.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===city}">${esc(c.name)}</button>`).join('');
+  renderPeriod();
+  if(window.wxGraphics)wxGraphics(D,city);
+}
+const press=(wrap,attr,val)=>wrap.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[attr]===val));
+let LATEST=null;
+function loadCycle(id){
+  const url=id?`runs/${id}.json`:'data.json';$('cycNote').textContent='Loading…';
+  fetch(url,{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('upd').textContent='Updated '+d.updated;
+    $('cycNote').textContent=id?`Showing an earlier refresh, as it looked on ${d.updated}. Dates start from that day.`:'';
+    $('miss').hidden=!(d.missing&&d.missing.length);$('miss').textContent=d.missing?.length?'Missing this run: '+d.missing.join(', '):'';
+    render()}).catch(()=>{$('cycNote').textContent='That cycle could not load.'});
+}
+$('cycle').addEventListener('change',e=>loadCycle(e.target.value===LATEST?'':e.target.value));
+$('accTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;accMode=b.dataset.v;press($('accTabs'),'v',accMode);accTitles();drawPlumes()});
+$('zLen').addEventListener('input',e=>{zLen=+e.target.value;drawPlumes()});
+$('zStart').addEventListener('input',e=>{zStart=+e.target.value;drawPlumes()});
+const setPer=(a,b)=>{S=a;N=b-a+1;zLen=Math.max(2,N);zStart=Math.min(S,Math.max(0,(D?.dates||[]).length-zLen));if(D)renderPeriod();else periodLabel()};
+$('perA').addEventListener('input',e=>{const a=+e.target.value;setPer(a,Math.max(a,S+N-1))});
+$('perB').addEventListener('input',e=>{const b=+e.target.value;setPer(Math.min(S,b),b)});
+$('perPre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const len=D?.dates?.length||15;setPer(0,Math.min(+b.dataset.v,len)-1)});
+$('cities').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;city=+b.dataset.i;try{localStorage.setItem('dc-city',city)}catch(x){}render()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;model=b.dataset.m;dailyTable()});
+$('plumeTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pmodel=b.dataset.m;drawPlumes()});
+$('spreadTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;spreadVar=b.dataset.v;press($('spreadTabs'),'v',spreadVar);drawSpread()});
+$('detTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;detVar=b.dataset.v;press($('detTabs'),'v',detVar);detTables()});
+for(const id of ['tempSvg','rainSvg','snowSvg']){const sv=$(id);
+  sv.addEventListener('pointermove',e=>hoverMove(sv,e));sv.addEventListener('pointerdown',e=>hoverMove(sv,e));sv.addEventListener('pointerleave',()=>hoverHide(sv))}
+$('sgSave').addEventListener('click',sgSave);$('sgCopy').addEventListener('click',sgCopy);$('sgHide').addEventListener('click',()=>{$('sgPrev').hidden=true;$('sgMsg').textContent=''});
+(async()=>{try{if(window.claude&&claude.use)sgDl=await claude.use('downloads')}catch(e){}})();
+$('sgLen').addEventListener('input',e=>{sgLen=+e.target.value;drawSnowGrid()});$('sgStart').addEventListener('input',e=>{sgStart=+e.target.value;drawSnowGrid()});
+$('sgVar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sgVar=b.dataset.v;press($('sgVar'),'v',sgVar);drawSnowGrid()});
+$('sgTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sgModel=b.dataset.m;drawSnowGrid()});
+$('sgAcc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sgAcc=b.dataset.v;press($('sgAcc'),'v',sgAcc);drawSnowGrid()});
+$('sgSort').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sgSort=b.dataset.v;press($('sgSort'),'v',sgSort);drawSnowGrid()});
+const ro=new ResizeObserver(()=>{if(D){drawSpread();drawPlumes();drawWind();drawClouds();drawSnowGrid()}});ro.observe($('main'));
+periodLabel();
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+  D=d;$('upd').textContent='Updated '+d.updated;
+  if(d.missing&&d.missing.length){$('miss').hidden=false;$('miss').textContent='Missing this run: '+d.missing.join(', ')}
+  render();
+  fetch('runs.json',{cache:'no-store'}).then(r=>r.json()).then(ix=>{
+    const cs=(ix.cycles||[]).slice().reverse();if(!cs.length)return;LATEST=cs[0].id;
+    $('cycle').innerHTML=cs.map((c,i)=>`<option value="${esc(c.id)}">${esc(c.label)}${i===0?' (latest)':''}</option>`).join('');
+  }).catch(()=>{});
+}).catch(()=>{$('upd').textContent='Model data could not load. Try reloading.'});
+}
+</script>
+</body></html>

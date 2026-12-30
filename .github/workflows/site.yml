@@ -1,0 +1,51 @@
+name: Model Center and river tracker
+on:
+  schedule:
+    # Refreshes the model data about 4 AM, 11 AM and 5 PM Eastern. GitHub uses UTC and skips or delays runs, so there
+    # are extra tries; build.py --due stops them once that refresh is done, winter and summer.
+    - cron: '2,17,32,47 8-13 * * *'
+    - cron: '2,17,32,47 15-19 * * *'
+    - cron: '2,17,32,47 21-23 * * *'
+    - cron: '2,32 0-1 * * *'
+  workflow_dispatch:          # "Run workflow" button: a fresh set of model data on demand
+  push:                       # changes to the pages publish right away with the data already up
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      WI_SITE: ${{ secrets.WI_SITE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: See if a refresh is due
+        id: due
+        run: |
+          if [ -z "$WI_SITE" ]; then echo "::warning::Add the WI_SITE secret in Settings to start the website"; echo "go=no" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" != schedule ]; then echo "go=yes" >> "$GITHUB_OUTPUT"
+          else echo "go=$(python site/build.py --due)" >> "$GITHUB_OUTPUT"; fi
+      - name: Build
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          pip install -q "dynamical-catalog>=0.8.0" xarray eccodes
+          # if this fails, the live site stays as it is and the next try starts over
+          python site/build.py "$RUNNER_TEMP/site" ${{ github.event_name != 'push' && '--model' || '' }}
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.due.outputs.go == 'yes'
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        if: steps.due.outputs.go == 'yes'
