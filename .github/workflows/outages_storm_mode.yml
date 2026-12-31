@@ -1,0 +1,33 @@
+name: Power outages storm mode
+# Starts the "Power outages" update every 10 minutes for a set number of hours, then stops by itself.
+# Start it from the Actions tab ("Run workflow"); cancel the run to stop early.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Hours to run (1 to 5)
+        type: choice
+        options: ['1', '2', '3', '4', '5']
+        default: '4'
+permissions:
+  actions: write
+concurrency:
+  group: outages-storm-mode
+  cancel-in-progress: true
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOURS: ${{ inputs.hours }}
+    steps:
+      - name: Update every 10 minutes
+        run: |
+          start=$(date +%s); runs=$((HOURS * 6))
+          for i in $(seq 0 "$runs"); do
+            wait=$((start + i * 600 - $(date +%s)))
+            if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+            echo "$(date -u +%FT%RZ) update $i of $runs"
+            gh workflow run outages.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start this one; trying again in 10 minutes"
+          done
