@@ -1,0 +1,22 @@
+name: Water history data
+on:
+  workflow_dispatch:
+  push:
+    branches: [year-review-setup]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull the city's water table
+        run: python year_review/fetch_water.py "$RUNNER_TEMP/water"
+      - name: Publish to the water-history-data branch
+        run: |
+          cd "$RUNNER_TEMP/water"
+          git init -q -b water-history-data
+          git add water_history.json
+          git -c user.name='water-history' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Greensboro water history $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" water-history-data
