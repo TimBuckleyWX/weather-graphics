@@ -5,7 +5,7 @@ Data: City of Greensboro drought and water status table, one row a day. Days wit
 If the data looks wrong, nothing is drawn, so the last images stay up.
 Needs the WI_FONTS environment variable (a GitHub secret, never in this repo).
 """
-import base64, io, json, os, sys, time, urllib.request
+import base64, io, json, math, os, sys, time, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -119,7 +119,8 @@ def townsend(sr, rows):
     if len(rows) < 10 or not all(-12 < q < 100 for q in v) or abs(v[-1] - v[-2]) > 60:
         raise RuntimeError('the Townsend levels look wrong; keeping the last images')
     i = max(range(len(v)), key=lambda k: v[k])
-    low, now = int(v[i] + .5), max(0, int(v[-1] + .5))
+    low, now = int(v[i] + .5), math.floor(v[-1] + .5)   # now is negative when the lake is above full
+    over = -now if now < 0 else 0
     art.text(1040, 144.7, 'GREENSBORO WATER SUPPLY', 49.5, NAVY, 'middle', 600)
     X, Y, W, H = (728, 392, 1104, 478) if sr else (88, 200, 1204, 670)
     L, R = X + (122 if sr else 140), X + W - (70 if sr else 84)
@@ -133,7 +134,7 @@ def townsend(sr, rows):
     for k in range(5):
         d = start + timedelta(days=round(span * k / 4))
         art.text(xx(d), B + (38 if sr else 46), 'NOW' if k == 4 else d.strftime('%b ').upper() + str(d.day), 30 if sr else 36, NAVY, 'middle')
-    s, word = 50 if sr else 64, 'FULL' if now == 0 else f'{now} IN.'
+    s, word = 50 if sr else 64, f'{over} OVER' if over else 'FULL' if now == 0 else f'{now} IN.'
     for d, q, fill in ((rows[i]['day'], v[i], WHITE), (end, v[-1], NAVY)):
         art.g.append(f'<circle cx="{xx(d)}" cy="{yy(q)}" r="14" fill="{fill}" stroke="{NAVY}" stroke-width="5"/>')
     if (end - rows[i]['day']).days > 8 and i < 14:   # near the left edge, so the label goes right of the dot
@@ -142,14 +143,14 @@ def townsend(sr, rows):
         art.text(xx(rows[i]['day']) + 8, yy(min(v[max(0, i - 14):i + 1])) - s * .36 - 20, f'{low} IN.', s, NAVY, 'end')
     under = max(yy(q) for r, q in zip(rows, v) if xx(r['day']) > R - 2.6 * s)
     art.text(R - 14, under + 18 + s * .36, word, s, NAVY, 'end')
-    since, note = f"INCHES SINCE {MONTHS[rows[i]['day'].month - 1]} {rows[i]['day'].day}", 'LATEST UPDATE' if now == 0 else 'INCHES BELOW FULL'
+    since, note = f"INCHES SINCE {MONTHS[rows[i]['day'].month - 1]} {rows[i]['day'].day}", 'INCHES ABOVE FULL' if over else 'LATEST UPDATE' if now == 0 else 'INCHES BELOW FULL'
     if sr:
-        art.text(1243, 289, 'FULL' if now == 0 else now, 84 if now == 0 else 102, WHITE, 'end')
+        art.text(1243, 289, over or ('FULL' if now == 0 else now), 84 if now == 0 else 102, WHITE, 'end')
         art.text(758, 316, note, 31 if now == 0 else 29, WHITE, 'start', 600)
         art.text(1804, 289, low - now, 102, NAVY, 'end')
         art.text(1319, 316, since, 29, NAVY, 'start', 600)
     else:
-        art.text(1570, 368, 'FULL' if now == 0 else now, 150, WHITE, 'middle')
+        art.text(1570, 368, over or ('FULL' if now == 0 else now), 150, WHITE, 'middle')
         art.text(1570, 478, note, 42, WHITE, 'middle', 600)
         art.text(1570, 711, low - now, 150, NAVY, 'middle')
         art.text(1570, 821, since, 40, NAVY, 'middle', 600)
